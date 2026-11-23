@@ -1,7 +1,7 @@
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from refgenie.core import Refgenie
 from refgenie.db.tables import (
@@ -45,6 +45,23 @@ def _taxon_uri(taxon_id: int | None) -> str | None:
 
 def _asset_response(asset) -> AssetResponse:
     return AssetResponse.model_validate(asset, from_attributes=True)
+
+
+def _asset_response_for(request: Request, rgc: Refgenie):
+    """``_asset_response``, plus ``files_present`` in the local dash.
+
+    Only the dash over a local-mode refgenie checks the disk; a server's asset
+    rows have no local files on purpose, so it leaves ``files_present`` null.
+    """
+    if not (request.app.state.capabilities.get("local_files") and rgc.asset.checks_local_files):
+        return _asset_response
+
+    def respond_with_files(asset) -> AssetResponse:
+        response = _asset_response(asset)
+        response.files_present = rgc.asset.content_present(asset)
+        return response
+
+    return respond_with_files
 
 
 router = APIRouter()
@@ -243,15 +260,16 @@ def get_asset_group(id: DbId, rgc: Refgenie = Depends(get_refgenie)):
 
 
 @router.get("/assets/{digest}", response_model=AssetResponse)
-def get_asset(digest: str, rgc: Refgenie = Depends(get_refgenie)):
+def get_asset(digest: str, request: Request, rgc: Refgenie = Depends(get_refgenie)):
     try:
-        return _asset_response(rgc.asset.get_by_digest(digest))
+        return _asset_response_for(request, rgc)(rgc.asset.get_by_digest(digest))
     except MissingAssetError:
         raise HTTPException(status_code=404, detail=f"Asset {digest} not found") from None
 
 
 @router.get("/assets", response_model=PageResponse[AssetResponse])
 def list_assets(
+    request: Request,
     name: str | None = Query(None, description="The tag name"),
     asset_group_name: str | None = Query(None, description="The asset group name"),
     genome_digest: str | None = Query(None, description="The genome id"),
@@ -265,6 +283,9 @@ def list_assets(
 ):
     """
     List assets, by genome digest, asset group name and digest.
+
+    In the local dash, each asset's ``files_present`` says whether its folder
+    is still on disk (one check per asset on the page).
 
     Exact-match filters:
     - name: Filter by exact asset name (any of the asset's names)
@@ -286,7 +307,7 @@ def list_assets(
             offset=paging.offset,
             limit=paging.page_size,
         )
-    return respond(page, paging, _asset_response)
+    return respond(page, paging, _asset_response_for(request, rgc))
 
 
 @router.get("/assets/{asset_digest}/files")

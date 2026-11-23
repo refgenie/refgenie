@@ -131,14 +131,14 @@ def _asset_dir(rgc: Refgenie, asset_digest: str) -> _AssetDir:
     asset = get_asset(rgc, asset_digest)
     if asset is None:
         raise _error(404, ErrorCode.ASSET_NOT_FOUND, f"Asset {asset_digest} not found.")
-    recorded = asset.path
-    if not recorded or recorded.startswith("/") or ".." in PurePosixPath(recorded).parts:
+    recorded = rgc.asset.content_dir(asset)
+    if recorded is None:
         # Recorded paths are relative; anything else is a corrupt row.
         raise _error(404, ErrorCode.FILE_NOT_FOUND, f"Asset {asset_digest} has no local files.")
     genome_folder = Path(rgc.genome_folder)
     try:
         genome_root = genome_folder.resolve(strict=True)
-        directory = (genome_folder / recorded).resolve(strict=True)
+        directory = recorded.resolve(strict=True)
     except (OSError, RuntimeError):
         raise _error(
             404, ErrorCode.FILE_NOT_FOUND, f"Asset {asset_digest} has no files on disk."

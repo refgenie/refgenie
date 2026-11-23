@@ -116,6 +116,11 @@ export interface AssetResponse {
   seek_keys: SeekKeyResponse[] | null;
   /** Whether this asset is its group's default (any of its names is flagged). */
   is_default?: boolean | null;
+  /**
+   * Local dash only: whether the asset's folder is still on disk. `false` means
+   * the catalog lists it but its files are gone. Always null on a server.
+   */
+  files_present?: boolean | null;
 }
 
 /** Untyped on the server: `catalog.py::list_asset_files`. */

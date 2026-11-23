@@ -13,8 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `refgenie[postgres]` for a PostgreSQL catalog; `refgenie[server]` includes
   both.
 
+- `refgenie list --json` (and `listr --json`) now gives each asset as an
+  object, `{"asset": "fasta:default", "missing": false}`, not a bare string.
+  `rgc.asset.list_all()` returns a third value, the assets whose files are gone.
+
 ### Fixed
 
+- `refgenie list` and the `refgenie dash` asset tables no longer show an asset
+  whose folder was deleted by hand as if it were usable. It stays listed,
+  marked missing, with a hint to remove it or build or pull it again.
 - Importing refgenie no longer changes Python's logging setup. Looper, which
   imports the refgenie hook, stopped printing its own progress after the first
   sample. Only the `refgenie` and `refgenie-mcp` commands and the server set up

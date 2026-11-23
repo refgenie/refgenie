@@ -225,11 +225,17 @@ refgenie list [-g ALIAS[,ALIAS...]] [--genome-digest DIGEST[,DIGEST...]]
 | `--genome-digest` | One or more genome digests to restrict the listing to. |
 | `--json` | Print JSON instead of a table. |
 
-With `--json`, `list` prints one entry per source, here `local`. The `assets`
-strings are `group:name`, so `<alias>/<asset>` is a registry path:
+`list` checks that each asset's folder is still on disk. An asset whose
+folder is gone stays in the list, marked `(missing)`, with a note on how to
+fix it: `refgenie remove` it, or build or pull it again. Its name stays taken
+until you do.
+
+With `--json`, `list` prints one entry per source, here `local`. Each asset's
+`asset` is `group:name`, so `<alias>/<asset>` is a registry path, and
+`missing` is true when its folder is gone:
 
 ```json
-[{"source": "local", "genomes": [{"digest": "AHyVecap0miRdrz6ZffizkZQUOJJBO2c", "aliases": ["athaliana"], "assets": ["fasta:default", "bowtie2_index:default"]}]}]
+[{"source": "local", "genomes": [{"digest": "AHyVecap0miRdrz6ZffizkZQUOJJBO2c", "aliases": ["athaliana"], "assets": [{"asset": "fasta:default", "missing": false}, {"asset": "bowtie2_index:default", "missing": false}]}]}]
 ```
 
 #### `asset list`
@@ -366,7 +372,7 @@ refgenie listr [-g ALIAS[,ALIAS...]] [--genome-digest DIGEST[,DIGEST...]] [-s UR
 | `--genome-digest` | One or more genome digests to restrict the listing to. The genomes need not exist locally. |
 | `-s, --genome-server` | One or more server URLs to use for this call only; not persisted to config. |
 | `-p, --append-server` | Append the provided servers to the configured list rather than replacing it. |
-| `--json` | Print JSON instead of a table: a list with one entry per server, in the shape `list --json` uses, with the server URL as `source`. |
+| `--json` | Print JSON instead of a table: a list with one entry per server, in the shape `list --json` uses, with the server URL as `source` and no `missing` field. |
 
 #### `seekr`
 

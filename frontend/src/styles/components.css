@@ -460,6 +460,11 @@
   color: rgb(var(--color-text-inverse));
 }
 
+.rg-badge--danger {
+  background: rgb(var(--color-danger-surface));
+  color: rgb(var(--color-danger));
+}
+
 /* === DIGEST CHIP === */
 
 .rg-digest {

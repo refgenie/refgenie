@@ -16,6 +16,7 @@ from refgenie.cli.commands.helpers import (
     resolve_transient_servers,
 )
 from refgenie.cli.framework import CliList
+from refgenie.managers.asset.tables import asset_table
 
 
 class ListModel(BaseModel):
@@ -64,31 +65,61 @@ class ListrModel(BaseModel):
     )
 
 
-def _listing_json(source: str, asset_data: dict, aliases_data: dict) -> dict:
+def _listing_json(
+    source: str,
+    asset_data: dict[str, list[str]],
+    aliases_data: dict[str, list[str]],
+    missing: dict[str, set[str]] | None = None,
+) -> dict:
+    """One source's listing. With ``missing`` (the local listing), each asset
+    says whether its files are gone; a remote listing makes no such claim."""
+
+    def entry(digest: str, asset: str) -> dict:
+        if missing is None:
+            return {"asset": asset}
+        return {"asset": asset, "missing": asset in missing.get(digest, ())}
+
     return {
         "source": source,
         "genomes": [
-            {"digest": d, "aliases": aliases_data.get(d, []), "assets": assets}
+            {
+                "digest": d,
+                "aliases": aliases_data.get(d, []),
+                "assets": [entry(d, a) for a in assets],
+            }
             for d, assets in asset_data.items()
         ],
     }
 
 
+def _missing_hint(missing: dict[str, set[str]]) -> str:
+    count = sum(len(assets) for assets in missing.values())
+    if count == 1:
+        listed, its, it = "1 asset is", "its", "it"
+    else:
+        listed, its, it = f"{count} assets are", "their", "them"
+    return (
+        f"{listed} listed but {its} files are gone (marked missing). Remove {it} with "
+        f"`refgenie remove <genome>/<asset>`, or build or pull {it} again."
+    )
+
+
 def handle_list(cmd, refgenie) -> None:
     genome_digests = genome_digests_from(refgenie, cmd.genome, cmd.genome_digest)
+    asset_data, aliases_data, missing = refgenie.asset.list_all(genome_digests=genome_digests)
     if cmd.as_json:
-        listing = _listing_json("local", *refgenie.asset.list_all(genome_digests=genome_digests))
+        listing = _listing_json("local", asset_data, aliases_data, missing)
         print(json.dumps([listing], indent=2))
         return
-    tables = refgenie.asset.table(genome_digests=genome_digests)
-    if not any(table.row_count for table in tables):
+    if not asset_data:
         note(
             "No assets here yet. `refgenie listr` shows what the server has; "
             "`refgenie pull <genome>/<asset>` gets one."
         )
         return
-    for table in tables:
-        print_table(table)
+    print_table(asset_table(asset_data, "local", aliases_data, missing=missing))
+    if missing:
+        note(_missing_hint(missing))
 
 
 def handle_listr(cmd, refgenie) -> None:

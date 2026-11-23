@@ -20,6 +20,7 @@ import { ErrorState, LoadingState } from '../components/common/states';
 import { ServingModeBadges } from '../components/assets/ServingModeBadges';
 import { AssetFileList } from '../components/assets/AssetFileList';
 import { LocalAssetFileList } from '../components/assets/LocalAssetFileList';
+import { FilesMissingBadge } from '../components/assets/FilesMissingBadge';
 import { useCapability } from '../hooks/useCapability';
 import { RelationshipLists } from '../components/assets/RelationshipLists';
 import { StagedAssetTable } from '../components/genomes/StagedAssetTable';
@@ -120,6 +121,14 @@ export function AssetPage() {
 
       {record && (
         <>
+          {record.files_present === false && (
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <FilesMissingBadge present={record.files_present} />
+              This asset is still listed, but its folder is gone from disk. Delete it, or
+              build or pull it again.
+            </p>
+          )}
+
           <DescriptionList
             items={[
               { term: 'Digest', value: <DigestChip digest={record.digest} length={32} /> },
@@ -223,7 +232,11 @@ export function AssetPage() {
 
           <section>
             <h2 className="text-xl font-semibold mb-4">Files</h2>
-            {canReadLocalFiles && record.digest ? (
+            {record.files_present === false ? (
+              <p className="rg-muted text-sm">
+                The asset's folder is gone from disk, so there are no files to list.
+              </p>
+            ) : canReadLocalFiles && record.digest ? (
               <LocalAssetFileList assetDigest={record.digest} />
             ) : files.isPending ? (
               <LoadingState label="Loading files" />

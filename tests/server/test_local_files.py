@@ -297,3 +297,39 @@ class TestLocalFiles:
             f"/v1/files/assets/{digest}/raw/sub/notes.txt", headers={"host": "evil.example"}
         )
         assert response.status_code == 421
+
+
+class TestFilesPresent:
+    """``files_present`` on ``/v4/assets``: set by the local dash, null on a server."""
+
+    pytestmark = pytest.mark.component
+
+    @pytest.fixture()
+    def built(self, refgenie_built):
+        asset = refgenie_built.asset.get(
+            genome_digest=refgenie_built.alias.resolve("rCRSd"),
+            asset_group_name="fasta",
+            asset_name="test",
+        )
+        return refgenie_built, asset
+
+    def _flags(self, client, digest):
+        listed = client.get("/v4/assets").json()["results"]
+        one = client.get(f"/v4/assets/{digest}").json()
+        return [a["files_present"] for a in listed if a["digest"] == digest], one["files_present"]
+
+    def test_local_dash_reports_a_deleted_folder(self, built):
+        import shutil
+
+        rg, asset = built
+        with make_local_client(rg) as client:
+            assert self._flags(client, asset.digest) == ([True], True)
+            shutil.rmtree(rg.genome_folder / asset.path)
+            assert self._flags(client, asset.digest) == ([False], False)
+
+    def test_server_app_never_checks(self, built):
+        from fastapi.testclient import TestClient
+
+        rg, asset = built
+        with TestClient(make_server_app(rg)) as client:
+            assert self._flags(client, asset.digest) == ([None], None)

@@ -233,6 +233,7 @@ class Refgenie:
                 genome_manager=self.genome,
                 asset_class_manager=self.asset_class,
                 events=self._events,
+                checks_local_files=self._mode.checks_local_files,
             )
         return self._asset_manager
 

@@ -213,6 +213,10 @@ class AssetResponse(AssetPublic):
     is_default: bool | None = None
     # Eager-loaded by ``get_asset``.
     seek_keys: list[SeekKeyResponse] | None = None
+    # Whether the asset's folder is on this disk. Set only by the local dash
+    # (``refgenie dash``) on ``/assets`` and ``/assets/{digest}``; null on a
+    # server, whose assets are served from remotes and need no local files.
+    files_present: bool | None = None
 
 
 # Remote catalog browsing (local mode, GET /v1/remote/*)

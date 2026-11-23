@@ -3,6 +3,7 @@ import { ScopedLink } from '../common/ScopedLink';
 import { DigestChip } from '../common/DigestChip';
 import { FileSize } from '../common/FileSize';
 import { ServingModeBadges } from './ServingModeBadges';
+import { FilesMissingBadge } from './FilesMissingBadge';
 import type { Column } from '../common/DataTable';
 import type { AssetResponse } from '../../types/api';
 
@@ -29,15 +30,19 @@ export function AssetTable({
     {
       key: 'name',
       header: 'Asset',
-      render: (asset) =>
-        asset.digest ? (
-          <ScopedLink className="rg-link" to={`/assets/${asset.digest}`}>
-            {asset.asset_group_name ? `${asset.asset_group_name}:` : ''}
-            {asset.name}
-          </ScopedLink>
-        ) : (
-          <span>{asset.name}</span>
-        ),
+      render: (asset) => (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {asset.digest ? (
+            <ScopedLink className="rg-link" to={`/assets/${asset.digest}`}>
+              {asset.asset_group_name ? `${asset.asset_group_name}:` : ''}
+              {asset.name}
+            </ScopedLink>
+          ) : (
+            <span>{asset.name}</span>
+          )}
+          <FilesMissingBadge present={asset.files_present} />
+        </span>
+      ),
     },
     {
       key: 'asset_class',

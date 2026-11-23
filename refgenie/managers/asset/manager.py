@@ -8,10 +8,11 @@ Building and pulling are not here: ``Refgenie`` owns the builder and the
 puller, and both depend on this manager, never the other way round.
 """
 
+import os
 import shutil
 from collections import defaultdict
 from collections.abc import Iterable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from rich.table import Table
@@ -62,6 +63,7 @@ class AssetManager(ResourceManager):
         genome_manager: "GenomeManager",
         asset_class_manager: "AssetClassManager",
         events: EventSink | None = None,
+        checks_local_files: bool = True,
     ):
         """
         Initialize the AssetManager.
@@ -75,9 +77,13 @@ class AssetManager(ResourceManager):
             asset_class_manager: The AssetClassManager, for ``content``.
             events: Where committed asset changes are recorded for plugins.
                 Shared with ``group`` and ``content``.
+            checks_local_files: Whether listings report assets whose files are
+                gone from the genome folder. False in server mode, whose asset
+                rows have no local files on purpose.
         """
         super().__init__(database_engine)
         self._events = events or NULL_EVENTS
+        self._checks_local_files = checks_local_files
         self._genome_folder = genome_folder
         self._alias_folder = alias_folder
         self._alias_manager = alias_manager
@@ -111,6 +117,33 @@ class AssetManager(ResourceManager):
     def alias_folder(self) -> Path:
         """Get the alias directory."""
         return self._alias_folder
+
+    @property
+    def checks_local_files(self) -> bool:
+        """Whether this node keeps asset files on its own disk (local mode)."""
+        return self._checks_local_files
+
+    def content_dir(self, asset: Asset) -> Path | None:
+        """
+        The asset's content directory, from its recorded path.
+
+        Lexical only: the directory may not exist. A recorded path that is
+        empty, absolute or contains ``..`` is a corrupt row, so None.
+        """
+        recorded = asset.path
+        if not recorded or recorded.startswith("/") or ".." in PurePosixPath(recorded).parts:
+            return None
+        return self._genome_folder / recorded
+
+    def content_present(self, asset: Asset) -> bool:
+        """
+        Whether the asset's content directory is on disk.
+
+        One ``stat`` (following symlinks), not a walk of the asset's files:
+        it catches a deleted asset folder, not a single missing file.
+        """
+        directory = self.content_dir(asset)
+        return directory is not None and os.path.isdir(directory)
 
     # === CRUD Operations ===
 
@@ -355,9 +388,13 @@ class AssetManager(ResourceManager):
         genome_digests: list[GenomeDigest] | None = None,
         asset_group_name: str | None = None,
         include_seek_keys: bool = False,
-    ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    ) -> tuple[dict[str, list[str]], dict[str, list[str]], dict[str, set[str]]]:
         """
         List assets with formatted output.
+
+        Assets whose files are gone stay listed (their names are still taken),
+        and are reported in the third value. Only local mode checks; in server
+        mode it is always empty.
 
         Args:
             genome_digests: Genome digests to filter by.
@@ -365,10 +402,13 @@ class AssetManager(ResourceManager):
             include_seek_keys: Whether to include seek keys.
 
         Returns:
-            tuple[dict[str, list[str]], dict[str, list[str]]]: Asset data and aliases data.
+            Asset data (genome digest -> ``group:name`` strings), aliases data
+            (genome digest -> alias names), and missing (genome digest -> the
+            asset strings whose content directory is not on disk).
         """
         assets = self.list_assets(genome_digests=genome_digests, asset_group_name=asset_group_name)
         return_dict = defaultdict(list)
+        missing = defaultdict(set)
         for asset in assets:
             # One content row can carry several names (identical builds dedupe),
             # and every name is seekable, so list each one.
@@ -382,7 +422,11 @@ class AssetManager(ResourceManager):
                 if include_seek_keys
                 else [f"{asset.asset_group.name}:{name}" for name in names]
             )
-            return_dict[asset.asset_group.genome.digest].extend(asset_strings)
+            genome_digest = asset.asset_group.genome.digest
+            return_dict[genome_digest].extend(asset_strings)
+            # One stat per content row: every name on it shares its files.
+            if self._checks_local_files and not self.content_present(asset):
+                missing[genome_digest].update(asset_strings)
 
         genome_digests_with_assets = list(return_dict.keys())
         aliases_dict = {}
@@ -395,7 +439,7 @@ class AssetManager(ResourceManager):
             for genome_digest, alias_names in aliases_by_genome.items():
                 aliases_dict[genome_digest] = alias_names
 
-        return dict(return_dict), aliases_dict
+        return dict(return_dict), aliases_dict, dict(missing)
 
     def table(
         self,
@@ -412,7 +456,7 @@ class AssetManager(ResourceManager):
         Returns:
             list[Table]: A list of tables.
         """
-        asset_data, aliases_data = self.list_all(
+        asset_data, aliases_data, missing = self.list_all(
             genome_digests=genome_digests, include_seek_keys=include_seek_keys
         )
         return [
@@ -421,6 +465,7 @@ class AssetManager(ResourceManager):
                 aliases_data=aliases_data,
                 include_seek_keys=include_seek_keys,
                 source="local",
+                missing=missing,
             )
         ]
 

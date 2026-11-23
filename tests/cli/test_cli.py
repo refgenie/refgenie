@@ -1402,6 +1402,53 @@ class TestPluginsCommand:
         assert [c.action for c in updates[0].changes] == ["genome_added", "asset_added"]
 
 
+class TestListMissingFiles:
+    """`list` keeps an asset whose folder was deleted, marks it, and says how to fix it."""
+
+    pytestmark = pytest.mark.component
+
+    @pytest.fixture(autouse=True)
+    def setup_asset(self, cli_rg, fixtures_path):
+        register_fasta(cli_rg, fixtures_path)
+        cli_rg.genome.initialize_genome(
+            fasta_file_path=fixtures_path / "rCRSd.fa", alias_names=["rCRSd"], description="rCRSd"
+        )
+        cli_rg.build.run(
+            recipe_name="fasta",
+            genome_alias="rCRSd",
+            asset_group_name="fasta",
+            asset_name="default",
+        )
+
+    def _delete_folder(self, cli_rg):
+        import shutil
+
+        asset = cli_rg.asset.get("fasta", "default", genome_digest=cli_rg.alias.resolve("rCRSd"))
+        shutil.rmtree(cli_rg.genome_folder / asset.path)
+
+    def _json_assets(self, cli, capsys):
+        import json
+
+        assert cli("list", "--json") == 0
+        return json.loads(capsys.readouterr().out)[0]["genomes"][0]["assets"]
+
+    def test_present_asset_is_not_flagged(self, cli, capsys):
+        assert cli("list") == 0
+        out, err = capsys.readouterr()
+        assert "default" in out and "(missing)" not in out
+        assert "files are gone" not in err
+        assert self._json_assets(cli, capsys) == [{"asset": "fasta:default", "missing": False}]
+
+    def test_deleted_folder_is_listed_as_missing(self, cli, cli_rg, capsys):
+        self._delete_folder(cli_rg)
+        assert cli("list") == 0
+        out, err = capsys.readouterr()
+        assert "default (missing)" in out
+        assert "1 asset is listed but its files are gone" in err
+        assert "refgenie remove" in err
+        assert self._json_assets(cli, capsys) == [{"asset": "fasta:default", "missing": True}]
+
+
 class TestQuietScriptableOutput:
     """getseq, --json listings, YAML config and the log level."""
 
@@ -1467,7 +1514,8 @@ class TestQuietScriptableOutput:
         data = json.loads(capsys.readouterr().out)
         assert data[0]["source"] == "local"
         genome = data[0]["genomes"][0]
-        assert genome["aliases"] == ["rCRSd"] and "fasta:default" in genome["assets"]
+        assert genome["aliases"] == ["rCRSd"]
+        assert {"asset": "fasta:default", "missing": False} in genome["assets"]
 
     def test_listr_json(self, cli, capsys):
         import json
@@ -1479,7 +1527,9 @@ class TestQuietScriptableOutput:
         assert data == [
             {
                 "source": "http://s",
-                "genomes": [{"digest": "d1", "aliases": ["a"], "assets": ["fasta:default"]}],
+                "genomes": [
+                    {"digest": "d1", "aliases": ["a"], "assets": [{"asset": "fasta:default"}]}
+                ],
             }
         ]
 

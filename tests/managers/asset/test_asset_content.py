@@ -808,7 +808,7 @@ class TestAssetNameContent:
             genome_digest=genome_digest, asset_group_name="fasta", asset_name=OLD_NAME
         )
         assert {n.name for n in asset.names} == {OLD_NAME, NEW_NAME}
-        asset_data, _ = r.asset.list_all(genome_digests=[genome_digest])
+        asset_data, _, _ = r.asset.list_all(genome_digests=[genome_digest])
         assert {f"fasta:{OLD_NAME}", f"fasta:{NEW_NAME}"} <= set(asset_data[genome_digest])
 
     def test_both_names_resolve_across_the_api(self, refgenie_built_versioned, genome_digest):

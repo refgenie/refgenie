@@ -82,6 +82,17 @@ class RefgenieMode(ABC):
         """Whether sequence retrieval (``rgc.sequence.get``) is available."""
         ...
 
+    @property
+    @abstractmethod
+    def checks_local_files(self) -> bool:
+        """Whether asset listings check that each asset's files are on this disk.
+
+        Local mode keeps every asset's bytes under its genome folder. A server's
+        catalog is imported, and its bytes are served from remotes, so its asset
+        rows have no local files on purpose.
+        """
+        ...
+
 
 class LocalMode(RefgenieMode):
     """Local client mode. Owns a single editable on-disk RefgetStore.
@@ -118,6 +129,10 @@ class LocalMode(RefgenieMode):
 
     @property
     def sequences_enabled(self) -> bool:
+        return True
+
+    @property
+    def checks_local_files(self) -> bool:
         return True
 
 
@@ -167,4 +182,8 @@ class ServerMode(RefgenieMode):
 
     @property
     def sequences_enabled(self) -> bool:
+        return False
+
+    @property
+    def checks_local_files(self) -> bool:
         return False
