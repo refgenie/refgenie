@@ -9,7 +9,7 @@
 >
 > Refgenie 1.0 is an alpha. It works, but commands and data can still change,
 > so pin the version in production pipelines (for example,
-> `refgenie==1.0.0a3`). A future alpha may require you to rebuild your assets.
+> `refgenie==1.0.0a4`). A future alpha may require you to rebuild your assets.
 > Please do try it and
 > [report what breaks](https://github.com/refgenie/refgenie/issues).
 
@@ -36,7 +36,7 @@ you can resolve from a script.
 Refgenie 1.0 is a pre-release, so tell `pip` to accept it:
 
 ```bash
-pip install "refgenie>=1.0.0a3"
+pip install "refgenie>=1.0.0a4"
 ```
 
 Without the version, `pip install refgenie` installs the legacy 0.13 release.
@@ -48,12 +48,12 @@ extra:
 
 | Extra | Install | What it enables | Adds |
 | --- | --- | --- | --- |
-| *(none)* | `pip install "refgenie>=1.0.0a3"` | CLI, Python API, building, pulling, staging | — |
-| `dash` | `pip install "refgenie[dash]>=1.0.0a3"` | `refgenie dash`, the local web UI | fastapi, uvicorn |
-| `postgres` | `pip install "refgenie[postgres]>=1.0.0a3"` | A PostgreSQL catalog | psycopg |
-| `server` | `pip install "refgenie[server]>=1.0.0a3"` | `refgenie serve`, the public REST API + DRS + `/mcp` endpoint | apscheduler, mcp, psycopg, refget (and includes dash, mcp, postgres) |
-| `mcp` | `pip install "refgenie[mcp]>=1.0.0a3"` | `refgenie-mcp`, the stdio MCP server for LLM agents | mcp |
-| `snakemake` | `pip install "refgenie[snakemake]>=1.0.0a3"` | snakemake-based bulk asset building | snakemake, peppy |
+| *(none)* | `pip install "refgenie>=1.0.0a4"` | CLI, Python API, building, pulling, staging | — |
+| `dash` | `pip install "refgenie[dash]>=1.0.0a4"` | `refgenie dash`, the local web UI | fastapi, uvicorn |
+| `postgres` | `pip install "refgenie[postgres]>=1.0.0a4"` | A PostgreSQL catalog | psycopg |
+| `server` | `pip install "refgenie[server]>=1.0.0a4"` | `refgenie serve`, the public REST API + DRS + `/mcp` endpoint | apscheduler, mcp, psycopg, refget (and includes dash, mcp, postgres) |
+| `mcp` | `pip install "refgenie[mcp]>=1.0.0a4"` | `refgenie-mcp`, the stdio MCP server for LLM agents | mcp |
+| `snakemake` | `pip install "refgenie[snakemake]>=1.0.0a4"` | snakemake-based bulk asset building | snakemake, peppy |
 
 Running `refgenie serve`, `refgenie dash`, or `refgenie-mcp` without its extra
 prints which extra to install. PostgreSQL needs the `postgres` extra; `server`
@@ -62,7 +62,7 @@ includes it.
 ## Quick Start
 
 ```bash
-pip install "refgenie>=1.0.0a3"
+pip install "refgenie>=1.0.0a4"
 refgenie init                                # create the database; subscribe to api.refgenie.org
 refgenie pull hg38/fasta_index               # about 12 KB: hg38's .fai and chrom sizes
 refgenie seek hg38/fasta_index.chrom_sizes   # print the local path

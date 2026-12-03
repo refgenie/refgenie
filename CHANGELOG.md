@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0a4] - 2026-12-03
+
 ### Changed
+
+- Requires gtars 0.12.0 or later.
 
 - A plain install no longer includes the PostgreSQL driver or refget. Install
   `refgenie[postgres]` for a PostgreSQL catalog; `refgenie[server]` includes
@@ -19,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `refgenie build` with an unknown recipe now says to sync a data channel
+  when no recipes are registered, even after a pull or an upgrade has added
+  asset classes.
+- Passing a genome digest where an alias goes (`refgenie seek <digest>/fasta`,
+  `refgenie list -g <digest>`) now says to use `--genome-digest`.
 - `refgenie list` and the `refgenie dash` asset tables no longer show an asset
   whose folder was deleted by hand as if it were usable. It stays listed,
   marked missing, with a hint to remove it, then build or pull it again.

@@ -17,7 +17,7 @@ path: ~/.refgenie/refgenie
 Use PostgreSQL for shared servers and for anything that writes from several processes at once. It needs the `postgres` extra, which adds the `psycopg` driver (the `server` extra includes it):
 
 ```bash
-pip install "refgenie[postgres]>=1.0.0a3"
+pip install "refgenie[postgres]>=1.0.0a4"
 ```
 
 Then write the config file yourself:
