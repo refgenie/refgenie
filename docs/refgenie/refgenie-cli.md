@@ -227,8 +227,9 @@ refgenie list [-g ALIAS[,ALIAS...]] [--genome-digest DIGEST[,DIGEST...]]
 
 `list` checks that each asset's folder is still on disk. An asset whose
 folder is gone stays in the list, marked `(missing)`, with a note on how to
-fix it: `refgenie remove` it, or build or pull it again. Its name stays taken
-until you do.
+fix it: `refgenie remove` it, then build or pull it again if you need it.
+Build and pull skip an asset that is still listed, so remove it first. Its
+name stays taken until you do.
 
 With `--json`, `list` prints one entry per source, here `local`. Each asset's
 `asset` is `group:name`, so `<alias>/<asset>` is a registry path, and

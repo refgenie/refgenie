@@ -100,7 +100,7 @@ def _missing_hint(missing: dict[str, set[str]]) -> str:
         listed, its, it = f"{count} assets are", "their", "them"
     return (
         f"{listed} listed but {its} files are gone (marked missing). Remove {it} with "
-        f"`refgenie remove <genome>/<asset>`, or build or pull {it} again."
+        f"`refgenie remove <genome>/<asset>`, then build or pull {it} again if needed."
     )
 
 

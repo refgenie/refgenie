@@ -124,8 +124,8 @@ export function AssetPage() {
           {record.files_present === false && (
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <FilesMissingBadge present={record.files_present} />
-              This asset is still listed, but its folder is gone from disk. Delete it, or
-              build or pull it again.
+              This asset is still listed, but its folder is gone from disk. Delete it, then
+              build or pull it again if you need it.
             </p>
           )}
 

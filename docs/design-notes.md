@@ -673,7 +673,7 @@ The public SPA may read a local instance (`bridge_mode=read`, the default) and, 
 
 In local mode, `rgc.asset.list_all` (so `refgenie list`) and the dash's `/v4/assets` check that each asset's content directory is still on disk. One `stat` per content row, not per name or per file: it catches a folder deleted by hand, not a single missing file, and stays cheap on large catalogs. No cache, since the point is to show the disk as it is now.
 
-A missing asset is flagged, not hidden. Its row still holds its names and aliases, so `add` or `build` under the same name says it already exists; hiding it would leave the user no way to see why. The flag comes with the fix: `refgenie remove`, or build or pull it again.
+A missing asset is flagged, not hidden. Its row still holds its names and aliases, so `add` or `build` under the same name says it already exists; hiding it would leave the user no way to see why. The flag comes with the fix: `refgenie remove`, then build or pull it again (both skip an asset whose row still exists).
 
 Server mode never checks (`RefgenieMode.checks_local_files`): a server's catalog is imported and its bytes come from remotes, so its asset rows have no local files on purpose. The dash also checks only when it serves the `local_files` capability, so a server app over a local-mode instance (tests, mock servers) leaves `files_present` null.
 
