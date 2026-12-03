@@ -154,6 +154,14 @@ def genome_digests_from(
     ]
 
 
+def digest_given_as_alias_hint(refgenie, e) -> str | None:
+    """A hint when a "missing alias" is really a local genome digest, else None."""
+    alias = getattr(e, "alias", None)
+    if alias and refgenie.genome.exists(alias):
+        return f"'{alias}' is a genome digest, not an alias. Pass it with --genome-digest {alias}."
+    return None
+
+
 def note(msg: str) -> None:
     """Tell the user something on stderr: a result or hint that must show at any log level."""
     sys.stdout.flush()  # so a hint about a printed result shows after it, even when piped
@@ -270,7 +278,9 @@ def _lookup_one(
         MissingSeekKeyError,
     ) as e:
         logger.error(f"{raw}: {e}")
-        if pull_hint and not genome_digest:
+        if isinstance(e, MissingAliasError) and (hint := digest_given_as_alias_hint(refgenie, e)):
+            note(hint)
+        elif pull_hint and not genome_digest:
             if close := _close_matches(refgenie, parsed):
                 note("Did you mean: " + ", ".join(close) + "?")
             elif not isinstance(e, MissingSeekKeyError):

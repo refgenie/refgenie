@@ -114,6 +114,10 @@ def main(test_args: list[str] | None = None) -> None:
         sys.exit(1)
     except RefgenieError as e:
         logger.error(str(e))
+        from refgenie.cli.commands.helpers import digest_given_as_alias_hint, note
+
+        if hint := digest_given_as_alias_hint(refgenie, e):
+            note(hint)
         sys.exit(1)
     except Exception as e:
         logger.error(f"{type(e).__name__}: {e}")

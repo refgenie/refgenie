@@ -106,6 +106,7 @@ class MissingAliasError(RefgenieError):
     """Error type for request of an unavailable alias."""
 
     def __init__(self, alias):
+        self.alias = alias
         super(MissingAliasError, self).__init__(f"Genome alias '{alias}' not found.")
 
 
