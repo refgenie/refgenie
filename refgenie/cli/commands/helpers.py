@@ -228,7 +228,7 @@ def _close_matches(refgenie, parsed) -> list[str]:
 
     try:
         digest = refgenie.alias.resolve(parsed.genome)
-        listing, _, _ = refgenie.asset.list_all(genome_digests=[digest], include_seek_keys=True)
+        listing = refgenie.asset.list_all(genome_digests=[digest], include_seek_keys=True).assets
     except RefgenieError:
         return []
     keys = {p.split(":")[0] for p in listing.get(digest, [])}

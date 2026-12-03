@@ -13,7 +13,7 @@ import shutil
 from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from rich.table import Table
 
@@ -39,6 +39,17 @@ if TYPE_CHECKING:
     from refgenie.managers.alias import AliasManager
     from refgenie.managers.asset_class import AssetClassManager
     from refgenie.managers.genome import GenomeManager
+
+
+class AssetListing(NamedTuple):
+    """What ``AssetManager.list_all`` returns, each keyed by genome digest."""
+
+    assets: dict[str, list[str]]
+    """``group:name`` strings (with seek keys if asked)."""
+    aliases: dict[str, list[str]]
+    """Alias names."""
+    missing: dict[str, set[str]]
+    """Listed asset strings whose content directory is not on disk."""
 
 
 class AssetManager(ResourceManager):
@@ -388,12 +399,12 @@ class AssetManager(ResourceManager):
         genome_digests: list[GenomeDigest] | None = None,
         asset_group_name: str | None = None,
         include_seek_keys: bool = False,
-    ) -> tuple[dict[str, list[str]], dict[str, list[str]], dict[str, set[str]]]:
+    ) -> AssetListing:
         """
         List assets with formatted output.
 
         Assets whose files are gone stay listed (their names are still taken),
-        and are reported in the third value. Only local mode checks; in server
+        and are reported in ``missing``. Only local mode checks; in server
         mode it is always empty.
 
         Args:
@@ -402,9 +413,7 @@ class AssetManager(ResourceManager):
             include_seek_keys: Whether to include seek keys.
 
         Returns:
-            Asset data (genome digest -> ``group:name`` strings), aliases data
-            (genome digest -> alias names), and missing (genome digest -> the
-            asset strings whose content directory is not on disk).
+            The assets, aliases and missing assets per genome.
         """
         assets = self.list_assets(genome_digests=genome_digests, asset_group_name=asset_group_name)
         return_dict = defaultdict(list)
@@ -439,7 +448,7 @@ class AssetManager(ResourceManager):
             for genome_digest, alias_names in aliases_by_genome.items():
                 aliases_dict[genome_digest] = alias_names
 
-        return dict(return_dict), aliases_dict, dict(missing)
+        return AssetListing(dict(return_dict), aliases_dict, dict(missing))
 
     def table(
         self,

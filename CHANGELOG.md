@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `refgenie list --json` (and `listr --json`) now gives each asset as an
   object, `{"asset": "fasta:default", "missing": false}`, not a bare string.
-  `rgc.asset.list_all()` returns a third value, the assets whose files are gone.
+  `rgc.asset.list_all()` returns an `AssetListing` with named fields `assets`,
+  `aliases` and `missing` (the assets whose files are gone).
 
 ### Fixed
 
