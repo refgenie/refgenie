@@ -188,12 +188,14 @@ def data_channel_hint(retry_command: str | None = None) -> str:
 
 
 def no_data_channel_synced(refgenie) -> bool:
-    """True when no recipes or asset classes are registered at all.
+    """True when no recipes are registered at all.
 
     Used to decide whether a missing recipe or asset class means "sync a data
-    channel" rather than "that name does not exist".
+    channel" rather than "that name does not exist". Recipes only arrive from a
+    data channel or `recipe add`; asset classes also arrive with pulls and
+    legacy upgrades, so they say nothing about whether a channel was synced.
     """
-    return not any(refgenie.recipe.list_all()) and not any(refgenie.asset_class.list_all())
+    return not any(refgenie.recipe.list_all())
 
 
 def resolve_transient_servers(cmd, refgenie) -> list[str] | None:
