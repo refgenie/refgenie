@@ -45,7 +45,7 @@
  * ```
  */
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 interface BaseModalProps {
@@ -69,6 +69,11 @@ const openStack: string[] = [];
 const isTop = (id: string) => openStack[openStack.length - 1] === id;
 /** The page's overflow before the first modal opened. */
 let pageOverflow = '';
+/** The element that has focus now, if any. */
+const focusedElement = () =>
+  typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+    ? document.activeElement
+    : null;
 
 export function BaseModal({
   isOpen,
@@ -81,15 +86,22 @@ export function BaseModal({
   const titleId = `${id}-title`;
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+  });
   const pressedOnOverlay = useRef(false);
 
   // Remember what had focus before the dialog opened. This runs during
   // render on purpose: by the time any effect runs, React has already moved
   // focus to the field with `autoFocus`.
-  const restoreTo = useRef<HTMLElement | null>(null);
-  if (isOpen && restoreTo.current === null && typeof document !== 'undefined') {
-    restoreTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  // (Kept in state, set when `isOpen` turns true: a ref must not be touched during render.)
+  const [restoreTo, setRestoreTo] = useState<HTMLElement | null>(() =>
+    isOpen ? focusedElement() : null
+  );
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setRestoreTo(focusedElement());
   }
 
   useEffect(() => {
@@ -146,12 +158,10 @@ export function BaseModal({
       // again at once, and then the dialog is still open.
       queueMicrotask(() => {
         if (openStack.includes(id)) return;
-        const el = restoreTo.current;
-        restoreTo.current = null;
-        if (el && el.isConnected) el.focus();
+        if (restoreTo && restoreTo.isConnected) restoreTo.focus();
       });
     };
-  }, [isOpen, id]);
+  }, [isOpen, id, restoreTo]);
 
   if (!isOpen) return null;
 
