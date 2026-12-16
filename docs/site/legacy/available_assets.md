@@ -72,7 +72,7 @@ refgenie build hg38/blacklist --files blacklist=hg38-blacklist.v2.bed.gz
 
 ### refgene_anno
 
-<i class="fas fa-file-import"></i> required files: `--files refgene=/path/to/refGene_file` (*e.g.* [refGene.txt.gz](http://varianttools.sourceforge.net/Annotation/RefGene))
+<i class="fas fa-file-import"></i> required files: `--files refgene=/path/to/refGene_file` (*e.g.* [refGene.txt.gz](https://vatlab.github.io/vat-docs/applications/annotation/genes/refgene/))
 <i class="fas fa-sliders-h"></i> required parameters: *none*
 <i class="fas fa-exclamation-triangle"></i> required asset: *none*
 <i class="fas fa-tools"></i> required software: *none*
@@ -154,7 +154,7 @@ refgenie build hg38/ensembl_rb --files gff=homo_sapiens.GRCh38.Regulatory_Build.
 
 ### dbnsfp
 
-<i class="fas fa-file-import"></i> required files: `--files dbnsfp=/path/to/dbnsfp_file` (*e.g.* [dbNSFP4.0a.zip](http://varianttools.sourceforge.net/Annotation/dbNSFP))
+<i class="fas fa-file-import"></i> required files: `--files dbnsfp=/path/to/dbnsfp_file` (*e.g.* [dbNSFP4.0a.zip](https://vatlab.github.io/vat-docs/applications/annotation/variants/dbnsfp/))
 <i class="fas fa-sliders-h"></i> required parameters: *none*
 <i class="fas fa-exclamation-triangle"></i> required asset: *none*
 <i class="fas fa-tools"></i> required software: *none*
