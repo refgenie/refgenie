@@ -215,8 +215,12 @@ class AssetResponse(AssetPublic):
     seek_keys: list[SeekKeyResponse] | None = None
     # Whether the asset's folder is on this disk. Set only by the local dash
     # (``refgenie dash``) on ``/assets`` and ``/assets/{digest}``; null on a
-    # server, whose assets are served from remotes and need no local files.
+    # server, whose assets are served from remotes and need no local files, for
+    # an external asset (never checked), and for one whose drive is off.
     files_present: bool | None = None
+    # Whether the files are the user's own, registered with ``add --link``. The
+    # response does not say where they are.
+    external: bool = False
 
 
 # Remote catalog browsing (local mode, GET /v1/remote/*)

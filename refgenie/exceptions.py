@@ -3,6 +3,7 @@
 __all__ = [
     "AssetClassExistsError",
     "AssetExistsError",
+    "AssetGroupBusyError",
     "BuildFailedError",
     "CatalogConflictError",
     "ConfigError",
@@ -10,6 +11,8 @@ __all__ = [
     "CustomSeekKeyError",
     "DatabaseMigrationError",
     "FederatedAliasError",
+    "FolderMarkError",
+    "FolderOwnedError",
     "MissingAliasError",
     "MissingAssetClassError",
     "MissingAssetError",
@@ -34,6 +37,7 @@ __all__ = [
     "FastaDigestMismatchError",
     "ServerCannotServe",
     "SpeciesFileError",
+    "StorageOfflineError",
     "StoreExistsError",
     "UnknownStoreError",
     "UnservedStoreError",
@@ -160,6 +164,27 @@ class MissingAssetGroupError(RefgenieError):
         super(MissingAssetGroupError, self).__init__(
             f"Asset group '{genome}/{asset_group}' not found."
         )
+
+
+class AssetGroupBusyError(RefgenieError):
+    """An asset group cannot be moved while another command uses it."""
+
+    def __init__(self, asset_group):
+        super().__init__(
+            f"Another refgenie command is using '{asset_group}'. Try again when it is done."
+        )
+
+
+class StorageOfflineError(RefgenieError):
+    """Files the catalog lists are on a drive, or at a location, that cannot be reached now."""
+
+
+class FolderMarkError(RefgenieError):
+    """A folder's refgenie mark cannot be read, or was made by a newer refgenie."""
+
+
+class FolderOwnedError(FolderMarkError):
+    """A folder belongs to another refgenie setup (another database)."""
 
 
 class MissingAssetError(RefgenieError):

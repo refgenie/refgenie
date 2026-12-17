@@ -100,7 +100,7 @@ read that before writing code that deletes rows.
 
 ## AssetManager is composed, not mixed
 
-`AssetManager` inherits only `ResourceManager` and holds five smaller
+`AssetManager` inherits only `ResourceManager` and holds six smaller
 managers, each taking its dependencies in its constructor. Do not split it with
 mixins: a mixin reads host fields it never declares and calls back into host
 methods, so it cannot stand alone, and the split follows the file rather than
@@ -123,6 +123,8 @@ puller:
   commits (`add`, `adopt_name`); only rename, set-alias, and the pull repair
   branch call `tree.render` / `render_genome` directly.
 - `rgc.asset.links` (`AssetLinkManager`) -- parent/child links between assets.
+- `rgc.asset.storage` (`GroupStorage`) -- which drive an asset group's files are
+  on, the lock on them, and `move`. See "Files outside the genome folder".
 
 Asset methods take the genome as a `genome_digest`; see "Genome identifiers
 are typed" below.
@@ -653,6 +655,47 @@ FHR `genome` is the genome's own name (`hg38`), not its species. It is not read,
 
 Common names come from the species list, not FHR. The spec has no common-name field and forbids extra ones, and the species list already carries every name of each species, keyed by taxon id. So there is no `genome.common_name` column; responses look the name up by `taxon_id`.
 
+## Files outside the genome folder
+
+There are two kinds, and the difference is who owns the files.
+
+| | Recorded in | Link at | Refgenie deletes the files |
+| --- | --- | --- | --- |
+| Linked asset (`add --link`) | `asset.external_path` | the asset's content path | never |
+| Moved asset group (`move`, `pull --to`) | `assetgroup.storage_folder` | `data/<genome>/<group>` | on `remove` and `purge` |
+
+`NULL` in both columns means an ordinary asset in the genome folder. `asset.path`
+is the same in all three cases, so recipes, child assets and the alias tree need
+not know about the other two.
+
+- **The row is the record, and the link is made from it.** A lost link is put
+  back from the row.
+- **Columns, not a table of locations.** Machines that share a database already
+  need the same mounts, because it holds one absolute `genome_folder`. A table
+  would pay off if an asset had several copies, or a path per machine.
+- **Both columns hold local paths,** so they are not on `AssetPublic` /
+  `AssetGroupPublic`, and a catalog export clears them.
+- **A whole group moves, not one asset.** Each content folder stays a real
+  folder, so pull, build, stage and rename work through the one link.
+- **The row always names a complete copy.** A move or a pull writes beside the
+  old copy and deletes it only once the row names the new one. The
+  `GroupStorage` docstring says how a killed run is put right.
+- **Linked content is never written through, and never staged.** An archive of
+  it would hold links and no files.
+
+**Each folder names the setup that owns it.** `configuration.setup_id` is a
+random UUID made with the database, and `refgenie-folder.yaml` in the genome
+folder and in each drive folder holds it (`refgenie.utils.folder_mark`). It is
+random, not derived from settings, because two machines with default settings
+must still differ, and moving the genome folder must not change it.
+
+- **Checked where files are written or deleted,** in local mode only: an
+  imported catalog on a server names the build node's genome folder.
+- **Claimed whole or not at all,** so of two setups that claim one folder at
+  once, only one wins.
+- **A drive folder is freed by its last group.** A genome folder stays marked
+  until `init --take-over`.
+
 ## Asset content digest
 
 `get_dir_digest` hashes each file's relative path and bytes, because aligner indexes find their parts by filename. Symlinks (colocation links to parents), empty directories and file modes are left out. A recipe with no `inherent` list includes every file: including an extra file only splits a digest, which is visible, while leaving out a needed one makes different assets collide.
@@ -672,6 +715,8 @@ The public SPA may read a local instance (`bridge_mode=read`, the default) and, 
 ## Listings flag assets whose files are gone
 
 In local mode, `rgc.asset.list_all` (so `refgenie list`) and the dash's `/v4/assets` check that each asset's content directory is still on disk. One `stat` per content row, not per name or per file: it catches a folder deleted by hand, not a single missing file, and stays cheap on large catalogs. No cache, since the point is to show the disk as it is now.
+
+Two kinds of asset are not "missing". One on a drive that is off is `offline`, since removing it would be the wrong advice. An external asset is not checked at all: its folder can be on a network mount that hangs, and that would hang every listing. `seek -e` does check it.
 
 A missing asset is flagged, not hidden. Its row still holds its names and aliases, so `add` or `build` under the same name says it already exists; hiding it would leave the user no way to see why. The flag comes with the fix: `refgenie remove`, then build or pull it again (both skip an asset whose row still exists).
 

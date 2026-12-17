@@ -86,6 +86,8 @@ class Refgenie:
         """
         register_events()
         logger.debug(f"{config=}")
+        #: The genome folder last found to carry this setup's mark.
+        self._checked_genome_folder: Path | None = None
         self._database_engine = database_engine or create_database_engine(
             database_config_path=database_config_path,
             echo=config.log_level == LogLevel.DEBUG,
@@ -136,6 +138,7 @@ class Refgenie:
             alias_manager_getter=lambda: self.alias,
             servers_getter=lambda: self.servers,
             events=self._events,
+            asset_getter=lambda: self.asset,
             store_router_getter=lambda: self.store_router,
             species_manager=self.species,
         )
@@ -304,9 +307,20 @@ class Refgenie:
 
     @property
     def genome_folder(self) -> Path:
-        """The genome folder, from the latest configuration."""
-        configuration = self.configuration.get_latest()
-        return Path(configuration.genome_folder)
+        """
+        The genome folder, from the latest configuration.
+
+        In local mode, the first use marks it as this setup's, or checks that it
+        is: a database and a genome folder from different setups are refused.
+
+        Raises:
+            FolderOwnedError: Another setup marked the genome folder.
+        """
+        folder = Path(self.configuration.get_latest().genome_folder)
+        if folder != self._checked_genome_folder and isinstance(self._mode, LocalMode):
+            self.database.mark_genome_folder()
+            self._checked_genome_folder = folder
+        return folder
 
     @property
     def genome_stage_folder(self) -> Path | None:
@@ -385,6 +399,7 @@ class Refgenie:
 
         Raises:
             MissingAliasError: genome_digest not provided and the alias is not found on the server
+            StorageOfflineError: An asset of the genome is on a drive that is not reachable
         """
         # Make sure the genome exists locally.
         if genome_digest is None:
@@ -402,6 +417,7 @@ class Refgenie:
                     [],
                 )
 
+        self.asset.tree.require_genome_reachable(genome_digest)
         alias = self.alias.add(alias_name, genome_digest)
         self.asset.tree.render_genome(genome_digest, aliases=[alias_name])
         return alias

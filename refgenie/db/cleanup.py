@@ -9,6 +9,7 @@ catalog already says the data is gone, and a leftover file is drift for a
 repair pass.
 """
 
+import os
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -17,6 +18,7 @@ from typing import Literal
 from sqlalchemy.orm import Session, object_session
 
 from refgenie.logger import logger
+from refgenie.utils import folder_mark
 
 #: Key under which the pending-cleanup queue is stashed on ``Session.info``.
 PENDING_KEY = "_pending_cleanups"
@@ -53,7 +55,7 @@ def enqueue_path_removal(
             only if it is empty.
         session: The owning session, when the caller already knows it.
     """
-    enqueue_callable(target, lambda: _remove_path(path, kind), session=session)
+    enqueue_callable(target, lambda: remove_path(path, kind), session=session)
 
 
 def enqueue_callable(target, fn: Callable[[], None], *, session: Session | None = None) -> None:
@@ -78,7 +80,7 @@ def enqueue_callable(target, fn: Callable[[], None], *, session: Session | None 
     _pending(resolved).append(fn)
 
 
-def _remove_path(path: Path, kind: RemovalKind) -> None:
+def remove_path(path: Path, kind: RemovalKind = "tree") -> None:
     """Remove one path. Missing is success: the goal state is 'not there'."""
     if kind == "tree":
         if path.is_symlink():
@@ -97,6 +99,29 @@ def _remove_path(path: Path, kind: RemovalKind) -> None:
             logger.info(f"Removed empty directory: {path}")
     else:
         raise ValueError(f"Unknown removal kind: {kind!r}")
+
+
+def remove_group_link(link: Path, setup_id: str | None) -> None:
+    """
+    Remove the link of an asset group kept on another drive, and its empty folder.
+
+    A folder that still holds files keeps its link, so the files stay findable.
+    The drive's folder loses this setup's mark once no group is left in it.
+    """
+    if not link.is_symlink():
+        return
+    folder = link.parent / os.readlink(link)
+    try:
+        folder.rmdir()
+    except OSError as e:
+        if os.path.isdir(folder):
+            logger.warning(f"Kept {folder} and the link to it at {link}: {e}")
+            return
+        # Otherwise it is already gone, or its drive is off.
+    link.unlink()
+    logger.info(f"Removed link: {link}")
+    if os.path.isdir(folder.parent):
+        folder_mark.release_if_unused(folder, setup_id)
 
 
 def _run_one(fn: Callable[[], None]) -> None:

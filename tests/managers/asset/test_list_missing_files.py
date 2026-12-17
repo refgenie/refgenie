@@ -30,23 +30,22 @@ def test_deleted_folder_is_listed_as_missing_for_every_name(refgenie_built):
     _add_copy(r, "other", mutate=b">x\nACGT\n")  # its own content row
     digest = r.alias.resolve(GENOME)
 
-    _, _, missing = r.asset.list_all(genome_digests=[digest])
-    assert missing == {}
+    assert r.asset.list_all(genome_digests=[digest]).missing == {}
 
     shutil.rmtree(r.genome_folder / fasta_asset(r).path)
-    listed, _, missing = r.asset.list_all(genome_digests=[digest])
+    listing = r.asset.list_all(genome_digests=[digest])
     gone = {f"{GROUP}:{ASSET}", f"{GROUP}:peer"}
-    assert gone | {f"{GROUP}:other"} <= set(listed[digest])
-    assert missing == {digest: gone}
+    assert gone | {f"{GROUP}:other"} <= set(listing.assets[digest])
+    assert listing.missing == {digest: gone}
 
 
 def test_seek_key_rows_of_a_missing_asset_are_flagged(refgenie_built):
     r = refgenie_built
     digest = r.alias.resolve(GENOME)
     shutil.rmtree(r.genome_folder / fasta_asset(r).path)
-    listed, _, missing = r.asset.list_all(genome_digests=[digest], include_seek_keys=True)
-    assert f"{GROUP}.fasta:{ASSET}" in missing[digest]
-    assert missing[digest] == set(listed[digest])
+    listing = r.asset.list_all(genome_digests=[digest], include_seek_keys=True)
+    assert f"{GROUP}.fasta:{ASSET}" in listing.missing[digest]
+    assert listing.missing[digest] == set(listing.assets[digest])
 
 
 def test_server_mode_never_flags(refgenie_built):
@@ -57,6 +56,6 @@ def test_server_mode_never_flags(refgenie_built):
         suppress_migrations=True,
         server_mode=True,
     )
-    listed, _, missing = server.asset.list_all()
-    assert f"{GROUP}:{ASSET}" in listed[refgenie_built.alias.resolve(GENOME)]
-    assert missing == {}
+    listing = server.asset.list_all()
+    assert f"{GROUP}:{ASSET}" in listing.assets[refgenie_built.alias.resolve(GENOME)]
+    assert listing.missing == {}

@@ -52,13 +52,16 @@ def _asset_response_for(request: Request, rgc: Refgenie):
 
     Only the dash over a local-mode refgenie checks the disk; a server's asset
     rows have no local files on purpose, so it leaves ``files_present`` null.
+    Null also for an external asset (a dead mount would hang the page), and for
+    one whose drive is off: its files are not gone.
     """
     if not (request.app.state.capabilities.get("local_files") and rgc.asset.checks_local_files):
         return _asset_response
 
     def respond_with_files(asset) -> AssetResponse:
         response = _asset_response(asset)
-        response.files_present = rgc.asset.content_present(asset)
+        if not asset.external and rgc.asset.storage.is_online(asset.asset_group):
+            response.files_present = rgc.asset.content_present(asset)
         return response
 
     return respond_with_files

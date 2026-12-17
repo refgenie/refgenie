@@ -25,7 +25,10 @@ from sqlalchemy import (
     text,
 )
 from sqlmodel import JSON, Column, DateTime, Field, Relationship, SQLModel
+from sqlmodel.sql.sqltypes import AutoString
 from yaml import dump as ydump
+
+from refgenie.utils.folder_mark import new_setup_id
 
 SA_RELATIONSHIP_KWARGS_BASE = dict(lazy="select")
 SA_RELATIONSHIP_KWARGS_ORPHAN = SA_RELATIONSHIP_KWARGS_BASE | dict(cascade="all, delete-orphan")
@@ -262,6 +265,9 @@ class AssetGroup(AssetGroupPublic, _Timestamps, table=True):
     """
 
     genome_digest: str = Field(default=None, foreign_key="genome.digest", index=True)
+    #: The folder on another drive that holds this group's files, which refgenie
+    #: owns. NULL means the genome folder. A local path, so not on AssetGroupPublic.
+    storage_folder: str | None = Field(default=None)
     genome: "Genome" = Relationship(
         back_populates="asset_groups",
         sa_relationship_kwargs=SA_RELATIONSHIP_KWARGS_BASE,
@@ -344,6 +350,9 @@ class Asset(AssetPublic, _Timestamps, _ServingModeFlags, table=True):
         back_populates="asset", sa_relationship_kwargs=SA_RELATIONSHIP_KWARGS_ORPHAN
     )
     path: str | None = Field(default=None)
+    #: The user's own folder, which the link at ``path`` points to. NULL means
+    #: refgenie owns the files. A local path, so not on AssetPublic.
+    external_path: str | None = Field(default=None)
     parents: list["Asset"] = Relationship(
         back_populates="children",
         link_model=AssetLink,
@@ -401,6 +410,11 @@ class Asset(AssetPublic, _Timestamps, _ServingModeFlags, table=True):
         if self.asset_group:
             return self.asset_group.genome_digest
         return None
+
+    @property
+    def external(self) -> bool:
+        """Whether the files are the user's own, linked in by ``add --link``."""
+        return self.external_path is not None
 
     @property
     def names(self) -> list["AssetName"]:
@@ -886,6 +900,13 @@ class Configuration(ConfigurationPublic, _Timestamps, table=True):
     """
 
     id: int | None = Field(default=None, primary_key=True)
+    #: This setup's random ID, which the marks in its folders carry (see
+    #: ``refgenie.utils.folder_mark``). Machines that share the database share
+    #: it. Not on ConfigurationPublic: a published catalog gets a fresh one.
+    setup_id: str = Field(
+        sa_column=Column(AutoString, nullable=False, server_default=""),
+        default_factory=new_setup_id,
+    )
     #: Plugin name -> flat {key: value} settings. Not on ConfigurationPublic
     #: because settings may hold local paths. Replace whole on write: a JSON
     #: column does not track in-place mutation.

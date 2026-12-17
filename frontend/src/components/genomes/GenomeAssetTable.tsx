@@ -6,6 +6,7 @@ import { FileSize } from '../common/FileSize';
 import { DeleteAssetButton } from '../actions/DeleteAssetButton';
 import { BridgePullButton } from '../bridge/BridgePullButton';
 import { ServingModeBadges } from '../assets/ServingModeBadges';
+import { ExternalBadge } from '../assets/ExternalBadge';
 import { FilesMissingBadge } from '../assets/FilesMissingBadge';
 import { archiveDownloadUrl } from '../../services/resources/serverInfo';
 import { useApiClient } from '../../hooks/useApiClient';
@@ -69,6 +70,7 @@ export function GenomeAssetTable({
             <span>{asset.name}</span>
           )}
           <FilesMissingBadge present={asset.files_present} />
+          <ExternalBadge external={asset.external} />
         </span>
       ),
     },

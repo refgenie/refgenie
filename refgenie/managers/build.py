@@ -392,19 +392,20 @@ class BuildManager(ResourceManager):
         )
         asset = None
         try:
-            asset = self._build(
-                recipe_name,
-                genome_name=genome_alias,
-                genome_digest=genome_digest,
-                asset_group_name=asset_group_name,
-                asset_name=asset_name,
-                recipe_version=recipe_version,
-                params=params,
-                container=container,
-                mounts=mounts,
-                asset_description=asset_description,
-                pipeline_kwargs=pipeline_kwargs,
-            )
+            with self._asset.storage.use(genome_digest, asset_group_name):
+                asset = self._build(
+                    recipe_name,
+                    genome_name=genome_alias,
+                    genome_digest=genome_digest,
+                    asset_group_name=asset_group_name,
+                    asset_name=asset_name,
+                    recipe_version=recipe_version,
+                    params=params,
+                    container=container,
+                    mounts=mounts,
+                    asset_description=asset_description,
+                    pipeline_kwargs=pipeline_kwargs,
+                )
         finally:
             self._events.emit(
                 HookEvent(
@@ -709,6 +710,7 @@ class BuildManager(ResourceManager):
         Raises:
             ContainerEngineMissingError: The build is to run in the recipe's
                 image, and this host has neither Docker nor Apptainer.
+            StorageOfflineError: An input is on a drive that is not reachable.
         """
         recipe = self._recipe_manager.get(recipe_name, recipe_version)
         logger.info(f"Building '{genome_name}/{asset_group_name}' using recipe '{recipe}'")
@@ -725,6 +727,8 @@ class BuildManager(ResourceManager):
         input_assets, command_values = self._prepare(
             recipe, genome_digest, asset_group_name, params, custom_seek_keys
         )
+        # Before the commands run: a tool's own "no such file" would not name the drive.
+        self._asset.tree.require_reachable(a for a in (input_assets or {}).values() if a)
         # Not `default_asset_name`, which uses the cached probe.
         asset_name = asset_name or build_inputs.resolve_default_asset(
             recipe.default_asset, command_values
@@ -797,7 +801,8 @@ class BuildManager(ResourceManager):
 
         With an ``image``, each command is wrapped to run inside it under
         ``engine`` (`containers.wrap`), with the output folder, the genome
-        folder and ``mounts`` visible at the same paths inside.
+        folder and ``mounts`` visible at the same paths inside. Input files kept
+        outside the genome folder are visible too, but read-only.
 
         Returns:
             bool: Whether the pipeline succeeded.
@@ -849,12 +854,26 @@ class BuildManager(ResourceManager):
             build_output_folder.mkdir(parents=True, exist_ok=True)
             # Mount the genome folder too: colocation symlinks are relative and
             # point into sibling asset folders.
+            output = build_output_folder
+            if output.parent.is_symlink():  # the group is on another drive
+                output = output.resolve()
             all_mounts = [
                 *(mounts or []),
-                build_output_folder.as_posix(),
+                output.as_posix(),
                 self._asset.genome_folder.as_posix(),
             ]
-            commands = [containers.wrap(engine, image, c, mounts=all_mounts) for c in commands]
+            # Some tools write beside their input, which may be a user's own folder.
+            inputs = [
+                folder
+                for asset in (input_assets or {}).values()
+                if asset is not None
+                for folder in containers.folders_behind(self._asset.genome_folder / asset.path)
+                if not Path(folder).is_relative_to(self._asset.genome_folder)
+            ]
+            commands = [
+                containers.wrap(engine, image, c, mounts=all_mounts, read_only=inputs)
+                for c in commands
+            ]
             # Each wrapped command is one engine call whose quoted argument may
             # hold pipes; pypiper splitting it on `|` would cut it apart.
             shell = True

@@ -377,6 +377,17 @@ def server_client_world(engine, tmp_path, fixtures_path):
 
 
 @pytest.fixture
+def other_drive(tmp_path):
+    """An empty folder on another file system, or if there is none, on the same one."""
+    import tempfile
+
+    memory = Path("/dev/shm")
+    parent = memory if os.access(memory, os.W_OK) else tmp_path
+    with tempfile.TemporaryDirectory(dir=parent, prefix="refgenie-test-") as folder:
+        yield Path(folder)
+
+
+@pytest.fixture
 def bare_client_world(engine, tmp_path, fixtures_path):
     """Like ``server_client_world``, but the client has no asset classes at all.
 

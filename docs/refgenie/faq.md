@@ -6,7 +6,15 @@
 
 ## Can I use refgenie with genome files I already have?
 
-Yes. Register them with [refgenie add](custom_assets.md), and then use `seek`, the Python API, and the rest of refgenie with them.
+Yes. Register them with [refgenie add](custom_assets.md), and then use `seek`, the Python API, and the rest of refgenie with them. Copy the files into your genome folder first, or use `refgenie add --link` to [leave them where they are](custom_assets.md#link-files-that-must-stay-where-they-are), such as on a shared drive.
+
+## Can I keep large assets on another drive?
+
+Yes. `refgenie move hg38/bowtie2_index --to /mnt/nas/refgenie` moves them there, and every path that refgenie gives you stays the same. See [Keep assets on another drive](configuration.md#keep-assets-on-another-drive).
+
+## Where did `refgenie init -c genome_config.yaml` go?
+
+Refgenie 1.0 has no genome config file. Run `refgenie init`. To choose where refgenie keeps its files, set `REFGENIE_HOME_PATH` first; see [Configure refgenie](configuration.md#environment-variables).
 
 ## How do I ask for a genome or asset refgenie does not have?
 
@@ -24,7 +32,7 @@ Yes. Each asset group (such as `bowtie2_index`) can hold several named assets, s
 
 ## Can several people share one refgenie setup?
 
-Yes. Point everyone at the same database and genome folder. For several users writing at once, use PostgreSQL, which needs the `postgres` extra; see [Database backends](database.md).
+Yes. Point everyone at the same database and genome folder. For several users writing at once, use PostgreSQL, which needs the `postgres` extra; see [Database backends](database.md). Everyone who shares the database is one setup. Separate setups each need their own genome folder; see [One folder, one setup](configuration.md#one-folder-one-setup).
 
 ## How can I tell how an asset was built?
 

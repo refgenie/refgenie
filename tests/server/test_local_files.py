@@ -8,6 +8,7 @@ import os
 import pytest
 
 from tests.support.actions import EVIL_ORIGIN, PUBLIC_ORIGIN
+from tests.support.drives import DIGEST, add_index, link_index, open_index_world, write_folder
 from tests.support.server import (
     make_local_client,
     make_server_app,
@@ -214,6 +215,19 @@ class TestLocalFiles:
         assert response.status_code == 404
         assert response.json()["error"]["code"] == "file_not_found"
         assert "do not leak" not in response.text
+
+    def test_a_moved_group_is_served_and_an_external_asset_is_not(self, tmp_path, other_drive):
+        rg = open_index_world(tmp_path / "world")
+        owned = add_index(rg, "v1")
+        theirs = link_index(rg, write_folder(tmp_path / "theirs", "do not leak"), "ext")
+        rg.asset.storage.move(DIGEST, "idx", other_drive)
+        (rg.genome_folder / owned.path / "escape.txt").symlink_to(tmp_path / "theirs/index.bin")
+        with make_local_client(rg) as client:
+            raw = f"/v1/files/assets/{owned.digest}/raw"
+            assert client.get(f"{raw}/index.bin").text == "index v1\n"
+            for path in (f"{raw}/escape.txt", f"/v1/files/assets/{theirs.digest}/raw/index.bin"):
+                response = client.get(path)
+                assert response.status_code == 404 and "do not leak" not in response.text
 
     @pytest.mark.parametrize(
         "path",

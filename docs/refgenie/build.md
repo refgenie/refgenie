@@ -66,7 +66,7 @@ Each recipe names a container image in `docker_image` that has every tool it nee
 refgenie build hg38/bowtie2_index --container
 ```
 
-Refgenie runs each of the recipe's commands inside that image. It uses Docker when the Docker daemon answers, and Apptainer otherwise (most clusters have Apptainer). Set `REFGENIE_CONTAINER_ENGINE` to `docker` or `apptainer` to choose. The image is pulled the first time it is needed. On a cluster, point `REFGENIE_APPTAINER_CACHEDIR` (or Apptainer's own `APPTAINER_CACHEDIR`) at scratch space so the image cache does not fill your home folder. Use `--volumes` to make extra folders visible inside the container.
+Refgenie runs each of the recipe's commands inside that image. It uses Docker when the Docker daemon answers, and Apptainer otherwise (most clusters have Apptainer). Set `REFGENIE_CONTAINER_ENGINE` to `docker` or `apptainer` to choose. The image is pulled the first time it is needed. On a cluster, point `REFGENIE_APPTAINER_CACHEDIR` (or Apptainer's own `APPTAINER_CACHEDIR`) at scratch space so the image cache does not fill your home folder. Use `--volumes` to make extra folders visible inside the container. Input assets kept outside the genome folder are visible without it, but cannot be written to.
 
 ### Install the tools yourself
 

@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0a4] - 2026-12-03
 
+### Added
+
+- `refgenie add --link` registers a folder that stays where it is, such as on a
+  shared drive. Refgenie never changes or deletes its files, and `refgenie list`
+  and the dashboard mark it as external.
+- `refgenie move hg38/bowtie2_index --to /mnt/nas/refgenie` keeps an asset
+  group's files on another drive, and `--to genome-folder` brings them back.
+  `refgenie pull --to` puts a new asset group there directly. Paths from `seek`
+  do not change.
+- `refgenie list` marks assets `offline` while their drive cannot be reached.
+  `refgenie remove --drop-offline` removes such an asset for a drive that is
+  gone for good.
+- Each refgenie setup (one database) has a random ID, and marks the genome
+  folder and its folders on other drives with a `refgenie-folder.yaml` file. A
+  setup refuses a folder that another one marked, so two setups never share
+  files by mistake. `refgenie init --take-over` claims the genome folder of a
+  setup whose database is gone.
+
 ### Changed
 
 - Requires gtars 0.12.0 or later.
@@ -18,12 +36,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   both.
 
 - `refgenie list --json` (and `listr --json`) now gives each asset as an
-  object, `{"asset": "fasta:default", "missing": false}`, not a bare string.
-  `rgc.asset.list_all()` returns an `AssetListing` with named fields `assets`,
-  `aliases` and `missing` (the assets whose files are gone).
+  object, such as `{"asset": "fasta:default", "missing": false}`, not a bare
+  string. Local assets also have `offline`, `external_path` and
+  `storage_folder`. `rgc.asset.list_all()` returns an `AssetListing` with named
+  fields, such as `assets`, `aliases` and `missing` (the assets whose files are
+  gone). Read them by name.
+
+- The database gets two new columns. The first command after the update adds
+  them. If several machines share a database, update refgenie on all of them
+  together: an older refgenie cannot open it after that. A server imports only a
+  catalog exported by the same version.
+
+- `refgenie stage add` refuses an asset whose files are links to a place outside
+  the genome folder. It used to make an archive without the files.
 
 ### Fixed
 
+- `refgenie add` no longer moves or deletes a folder outside the genome folder.
+  It refuses the folder and says what to do. It also refuses a folder that holds
+  symlinks (two such folders could pass for the same asset) and refgenie's own
+  folders.
+- `refgenie pull` downloads and unpacks to a temporary folder first. A
+  `pull --force` that fails or is stopped keeps the old files, and one on an
+  asset that others were built from repairs it. It used to delete the files and
+  then fail.
+- Renaming an asset or adding a genome alias while the files cannot be reached
+  now fails. It used to leave the new name broken.
+- `refgenie init -c genome_config.yaml` from the 0.x docs now says that there is
+  no config file, and to set `REFGENIE_HOME_PATH`
+  ([#309](https://github.com/refgenie/refgenie/issues/309)).
 - `refgenie build` with an unknown recipe now says to sync a data channel
   when no recipes are registered, even after a pull or an upgrade has added
   asset classes.

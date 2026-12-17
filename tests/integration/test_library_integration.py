@@ -703,10 +703,12 @@ class TestCatalogImportPostgres:
         self, refgenie_instance, fixtures_path, tmp_path
     ):
         """Genomes in a store the server lacks import: the store row comes with them."""
+        from refgenie.db.tables import Configuration
         from refgenie.publish_catalog import export_publish_catalog, import_publish_catalog
 
         node = self._node_with_store_genome(tmp_path, fixtures_path)
         server = refgenie_instance
+        own_folder = str(server.genome_folder)
         server.store.add("retired", "https://example.org/retired/", priority=90)
         artifact = tmp_path / "publish.sqlite"
         export_publish_catalog(
@@ -718,6 +720,10 @@ class TestCatalogImportPostgres:
         )
 
         import_publish_catalog(server.database_engine, str(artifact))
+        # The import names the build node's genome folder, which is on this machine
+        # only here, and another setup's. Give the server its own back.
+        with server.database_engine.begin() as conn:
+            conn.execute(Configuration.__table__.update().values(genome_folder=own_folder))
 
         assert [s.name for s in server.store.enabled_stores()] == ["refgenie-main", "igenomes"]
         assert "retired" not in [s.name for s in server.store.list_all()]  # empty, so pruned

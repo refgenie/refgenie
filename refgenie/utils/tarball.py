@@ -84,6 +84,25 @@ def get_external_symlinks(asset_dir: Path) -> list[str]:
     return external
 
 
+def find_outside_link(asset_dir: Path, genome_folder: Path) -> Path | None:
+    """
+    A link from an asset to files outside the genome folder, or None.
+
+    That is ``asset_dir`` itself, or a link inside it. Only where a link points
+    directly counts: a colocation link to an external parent points inside the
+    genome folder.
+    """
+    if asset_dir.is_symlink():
+        return asset_dir
+    inside = (genome_folder, genome_folder.resolve())
+    for path in asset_dir.rglob("*"):
+        if path.is_symlink():
+            target = Path(os.path.normpath(path.parent / os.readlink(path)))
+            if not any(target.is_relative_to(folder) for folder in inside):
+                return path
+    return None
+
+
 def read_asset_dir_contents(target_path: Path, exclude_files: set[str] | None = None) -> list[str]:
     """
     Create a file tree with contents of the asset directory.

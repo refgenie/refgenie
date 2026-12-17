@@ -45,9 +45,9 @@ def cli_rg(cli_engine, tmp_path):
 
 @pytest.fixture
 def cli_rg_with_recipe(tmp_path):
-    """Initialized Refgenie with its own engine (used by build --requirements)."""
+    """Initialized Refgenie with its own engine, and so its own genome folder."""
     rg = Refgenie(database_engine=make_engine(), suppress_migrations=True)
-    rg.database.init(genome_folder=tmp_path / "genomes")
+    rg.database.init(genome_folder=tmp_path / "recipe_genomes")
     return rg
 
 
@@ -1430,14 +1430,15 @@ class TestListMissingFiles:
         import json
 
         assert cli("list", "--json") == 0
-        return json.loads(capsys.readouterr().out)[0]["genomes"][0]["assets"]
+        assets = json.loads(capsys.readouterr().out)[0]["genomes"][0]["assets"]
+        return [(a["asset"], a["missing"]) for a in assets]
 
     def test_present_asset_is_not_flagged(self, cli, capsys):
         assert cli("list") == 0
         out, err = capsys.readouterr()
         assert "default" in out and "(missing)" not in out
         assert "files are gone" not in err
-        assert self._json_assets(cli, capsys) == [{"asset": "fasta:default", "missing": False}]
+        assert self._json_assets(cli, capsys) == [("fasta:default", False)]
 
     def test_deleted_folder_is_listed_as_missing(self, cli, cli_rg, capsys):
         self._delete_folder(cli_rg)
@@ -1446,7 +1447,7 @@ class TestListMissingFiles:
         assert "default (missing)" in out
         assert "1 asset is listed but its files are gone" in err
         assert "refgenie remove" in err
-        assert self._json_assets(cli, capsys) == [{"asset": "fasta:default", "missing": True}]
+        assert self._json_assets(cli, capsys) == [("fasta:default", True)]
 
 
 class TestQuietScriptableOutput:
@@ -1515,7 +1516,7 @@ class TestQuietScriptableOutput:
         assert data[0]["source"] == "local"
         genome = data[0]["genomes"][0]
         assert genome["aliases"] == ["rCRSd"]
-        assert {"asset": "fasta:default", "missing": False} in genome["assets"]
+        assert ("fasta:default", False) in [(a["asset"], a["missing"]) for a in genome["assets"]]
 
     def test_listr_json(self, cli, capsys):
         import json

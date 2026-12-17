@@ -69,15 +69,21 @@ def _listing_json(
     source: str,
     asset_data: dict[str, list[str]],
     aliases_data: dict[str, list[str]],
-    missing: dict[str, set[str]] | None = None,
+    local=None,
 ) -> dict:
-    """One source's listing. With ``missing`` (the local listing), each asset
-    says whether its files are gone; a remote listing makes no such claim."""
+    """One source's listing. With ``local`` (the local ``AssetListing``), each asset
+    says where its files are and if they are gone; a remote listing makes no such claim."""
 
     def entry(digest: str, asset: str) -> dict:
-        if missing is None:
+        if local is None:
             return {"asset": asset}
-        return {"asset": asset, "missing": asset in missing.get(digest, ())}
+        return {
+            "asset": asset,
+            "missing": asset in local.missing.get(digest, ()),
+            "offline": asset in local.offline.get(digest, ()),
+            "external_path": local.external.get(digest, {}).get(asset),
+            "storage_folder": local.storage.get(digest, {}).get(asset),
+        }
 
     return {
         "source": source,
@@ -106,20 +112,23 @@ def _missing_hint(missing: dict[str, set[str]]) -> str:
 
 def handle_list(cmd, refgenie) -> None:
     genome_digests = genome_digests_from(refgenie, cmd.genome, cmd.genome_digest)
-    asset_data, aliases_data, missing = refgenie.asset.list_all(genome_digests=genome_digests)
+    listing = refgenie.asset.list_all(genome_digests=genome_digests)
     if cmd.as_json:
-        listing = _listing_json("local", asset_data, aliases_data, missing)
-        print(json.dumps([listing], indent=2))
+        print(
+            json.dumps([_listing_json("local", listing.assets, listing.aliases, listing)], indent=2)
+        )
         return
-    if not asset_data:
+    if not listing.assets:
         note(
             "No assets here yet. `refgenie listr` shows what the server has; "
             "`refgenie pull <genome>/<asset>` gets one."
         )
         return
-    print_table(asset_table(asset_data, "local", aliases_data, missing=missing))
-    if missing:
-        note(_missing_hint(missing))
+    print_table(asset_table(listing.assets, "local", listing.aliases, marks=listing.marks()))
+    if listing.missing:
+        note(_missing_hint(listing.missing))
+    if listing.offline:
+        note("Assets marked offline are on a drive that is not reachable now. Is it mounted?")
 
 
 def handle_listr(cmd, refgenie) -> None:

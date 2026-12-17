@@ -36,7 +36,7 @@ DEFAULT_INHERENT = ["*"]
 ALWAYS_EXCLUDED = ["!._*"]
 
 
-def _file_digest(path: Path) -> bytes:
+def file_digest(path: Path) -> bytes:
     """Return the raw 32-byte SHA-256 of a file, read in chunks."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -93,7 +93,7 @@ def _is_inherent(rel: str, patterns: list[str]) -> bool:
     return inherent
 
 
-def get_dir_digest(path, inherent: list[str] | None = None) -> str:
+def get_dir_digest(path, inherent: list[str] | None = None, follow_links: bool = False) -> str:
     """
     SHA-256 digest over the inherent files of a directory.
 
@@ -104,6 +104,7 @@ def get_dir_digest(path, inherent: list[str] | None = None) -> str:
     Args:
         path: The path to the directory.
         inherent: The recipe's ordered glob list; None includes everything.
+        follow_links: Count a symlink to a file as that file, not skip it.
 
     Returns:
         str: The hex-encoded SHA-256 digest.
@@ -122,19 +123,19 @@ def get_dir_digest(path, inherent: list[str] | None = None) -> str:
         entries = []
         for p in root.rglob("*"):
             # is_symlink() must be checked first: is_file() follows symlinks.
-            if p.is_symlink() or not p.is_file():
+            if (p.is_symlink() and not follow_links) or not p.is_file():
                 continue
             rel = p.relative_to(root).as_posix()
             if not _is_inherent(rel, patterns):
                 continue
-            entries.append((rel.encode("utf-8"), _file_digest(p)))
+            entries.append((rel.encode("utf-8"), file_digest(p)))
 
         h = hashlib.sha256()
         h.update(DIGEST_SCHEME)
-        for rel, file_digest in sorted(entries):
+        for rel, content in sorted(entries):
             h.update(len(rel).to_bytes(4, "big"))
             h.update(rel)
-            h.update(file_digest)
+            h.update(content)
     return h.hexdigest()
 
 

@@ -168,19 +168,19 @@ def write_store_catalog(dest: Path, stores: dict[str, str]) -> None:
     """Write a publish catalog at ``dest`` that lists ``stores`` (name -> URL) and nothing else.
 
     The catalog is built beside ``dest`` and moved into place in one step, so
-    a server importing ``dest`` on a schedule never reads half a file.
+    a server importing ``dest`` on a schedule never reads half a file. Each call
+    builds in a new folder, since each is a new refgenie setup.
     """
+    import tempfile
+
     from sqlmodel import create_engine
 
     from refgenie import Refgenie
     from refgenie.db.tables import StoreType
     from refgenie.publish_catalog import export_publish_catalog
 
-    build = dest.parent / f"{dest.stem}-build"
-    build.mkdir(parents=True, exist_ok=True)
-    db_path = build / "db.sqlite"
-    db_path.unlink(missing_ok=True)
-    engine = create_engine(f"sqlite:///{db_path}")
+    build = Path(tempfile.mkdtemp(prefix=f"{dest.stem}-build-", dir=dest.parent))
+    engine = create_engine(f"sqlite:///{build / 'db.sqlite'}")
     rg = Refgenie(database_engine=engine, suppress_migrations=True)
     rg.database.init(genome_folder=build / "genomes", genome_stage_folder=build / "stage")
     for priority, (name, url) in enumerate(stores.items(), start=10):

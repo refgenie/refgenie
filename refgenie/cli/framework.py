@@ -38,7 +38,7 @@ CliList = Annotated[list, BeforeValidator(deserialize_cli_list)]
 # Overrides help rendering: groups the root parser's subcommands (see
 # COMMAND_GROUPS) and hides the auto-generated `--no-*` negation flags that
 # cli_implicit_flags=True creates for every boolean field. Also adds a hint to
-# argparse's "unrecognized arguments" error when it names a 0.x `-g/-a` flag.
+# argparse's "unrecognized arguments" error when it names a 0.x flag.
 
 
 def grouped_format_help(parser) -> str:
@@ -86,6 +86,12 @@ LEGACY_FLAGS_HINT = (
     "refgenie 1.0 takes genome/asset paths, not -g/-a flags: refgenie seek hg38/fasta\n"
     "See https://docs.refgenie.org/refgenie/migration-from-legacy/#commands"
 )
+# So is `refgenie init -c genome_config.yaml`.
+LEGACY_CONFIG_HINT = (
+    "refgenie 1.0 has no genome config file. Set REFGENIE_HOME_PATH to choose where it keeps "
+    "its files, then run: refgenie init\n"
+    "See https://docs.refgenie.org/refgenie/configuration/"
+)
 
 
 class CleanHelpCliSource(CliSettingsSource):
@@ -96,8 +102,13 @@ class CleanHelpCliSource(CliSettingsSource):
         argparse_error = self._root_parser.error
 
         def error(message):
-            if message.startswith("unrecognized arguments") and {"-g", "-a"} & set(message.split()):
-                message += "\n" + LEGACY_FLAGS_HINT
+            if message.startswith("unrecognized arguments"):
+                # `--genome-config=x` is one word, so compare what is before the "=".
+                flags = {word.split("=")[0] for word in message.split()}
+                if {"-c", "--genome-config"} & flags:
+                    message += "\n" + LEGACY_CONFIG_HINT
+                if {"-g", "-a"} & flags:
+                    message += "\n" + LEGACY_FLAGS_HINT
             argparse_error(message)
 
         self._root_parser.error = error

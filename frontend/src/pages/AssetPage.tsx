@@ -20,6 +20,7 @@ import { ErrorState, LoadingState } from '../components/common/states';
 import { ServingModeBadges } from '../components/assets/ServingModeBadges';
 import { AssetFileList } from '../components/assets/AssetFileList';
 import { LocalAssetFileList } from '../components/assets/LocalAssetFileList';
+import { ExternalBadge } from '../components/assets/ExternalBadge';
 import { FilesMissingBadge } from '../components/assets/FilesMissingBadge';
 import { useCapability } from '../hooks/useCapability';
 import { RelationshipLists } from '../components/assets/RelationshipLists';
@@ -126,6 +127,13 @@ export function AssetPage() {
               <FilesMissingBadge present={record.files_present} />
               This asset is still listed, but its folder is gone from disk. Delete it, then
               build or pull it again if you need it.
+            </p>
+          )}
+
+          {record.external && (
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <ExternalBadge external={record.external} />
+              These files are kept outside refgenie. Deleting this asset leaves them alone.
             </p>
           )}
 

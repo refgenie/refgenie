@@ -191,7 +191,7 @@ errors by default; set `REFGENIE_LOG_LEVEL=INFO` for more.
 
 | Group | Commands |
 | --- | --- |
-| Asset management | `list`, `asset`, `seek`, `add`, `remove`, `rename`, `id`, `build`, `populate` |
+| Asset management | `list`, `asset`, `seek`, `add`, `remove`, `rename`, `move`, `id`, `build`, `populate` |
 | Remote operations | `listr`, `seekr`, `pull`, `push`, `mirror`, `populater`, `compare` |
 | Genome management | `genome` |
 | Server | `serve`, `dash`, `subscribe`, `unsubscribe`, `catalog-export`, `catalog-prune` |
@@ -231,12 +231,21 @@ fix it: `refgenie remove` it, then build or pull it again if you need it.
 Build and pull skip an asset that is still listed, so remove it first. Its
 name stays taken until you do.
 
-With `--json`, `list` prints one entry per source, here `local`. Each asset's
-`asset` is `group:name`, so `<alias>/<asset>` is a registry path, and
-`missing` is true when its folder is gone:
+An asset linked with `add --link` is marked `(external)`. `list` does not check
+its files. An asset kept on another drive is marked with that folder, and
+`offline` while the drive cannot be reached.
+
+With `--json`, `list` prints one entry per source, here `local`. Each asset has
+these fields:
+
+- `asset`: `group:name`, so `<alias>/<asset>` is a registry path
+- `missing`: true when its folder is gone
+- `offline`: true when its drive cannot be reached
+- `external_path`: the folder that an external asset is linked to, or null
+- `storage_folder`: the folder on another drive that holds its group, or null
 
 ```json
-[{"source": "local", "genomes": [{"digest": "AHyVecap0miRdrz6ZffizkZQUOJJBO2c", "aliases": ["athaliana"], "assets": [{"asset": "fasta:default", "missing": false}, {"asset": "bowtie2_index:default", "missing": false}]}]}]
+[{"source": "local", "genomes": [{"digest": "AHyVecap0miRdrz6ZffizkZQUOJJBO2c", "aliases": ["athaliana"], "assets": [{"asset": "fasta:default", "missing": false, "offline": false, "external_path": null, "storage_folder": null}]}]}]
 ```
 
 #### `asset list`
@@ -268,7 +277,8 @@ refgenie add ASSET-REGISTRY-PATHS [...] -p PATH -c ASSET_CLASS
 
 | Option | Description |
 | --- | --- |
-| `-p, --path` | Relative local path to the asset. **Required.** |
+| `-p, --path` | The folder to add: a path relative to the genome folder, which it must be in. Refgenie moves it into its own storage. With `--link`, an absolute path outside the genome folder. **Required.** |
+| `--link` | Leave the files where they are and link to them. Refgenie never changes or deletes them, and they must stay at this path. |
 | `-c, --asset-class` | Name of the asset's asset class. **Required.** |
 | `-d, --description` | Description of the asset. |
 | `-k, --seek-keys` | Non-path seek key values, as `name=value`. Repeat for multiple keys. |
@@ -285,6 +295,7 @@ refgenie remove ASSET-REGISTRY-PATHS [...]
 | Option | Description |
 | --- | --- |
 | `-f, --force` | Do not prompt before removing. |
+| `--drop-offline` | Remove the asset from the catalog even if its drive cannot be reached. Its files stay on that drive. |
 | `-a, --aliases` | Also remove the genome alias if this was the genome's last asset. |
 | `--genome-digest` | Name the genome by digest instead of by the alias in the registry path; leave the genome out of the path (e.g. `seek fasta --genome-digest DIGEST`). Reaches a genome with no alias. |
 
@@ -300,6 +311,20 @@ refgenie rename ASSET-REGISTRY-PATHS [...] -n NEW_ASSET_NAME
 | --- | --- |
 | `-n, --new-asset-name` | New name for the asset. **Required.** |
 | `--genome-digest` | Name the genome by digest instead of by the alias in the registry path; leave the genome out of the path (e.g. `seek fasta --genome-digest DIGEST`). Reaches a genome with no alias. |
+
+#### `move`
+
+Keep the files of an asset group on another drive. The whole group moves. See
+[Keep assets on another drive](configuration.md#keep-assets-on-another-drive).
+
+```
+refgenie move GENOME/ASSET-GROUP [...] --to FOLDER
+```
+
+| Option | Description |
+| --- | --- |
+| `--to` | An existing folder on the other drive, or `genome-folder` to bring the files back. **Required.** |
+| `--genome-digest` | Name the genome by digest instead of by the alias in the registry path; leave the genome out of the path (e.g. `move fasta --genome-digest DIGEST`). Reaches a genome with no alias. |
 
 #### `id`
 
@@ -373,7 +398,7 @@ refgenie listr [-g ALIAS[,ALIAS...]] [--genome-digest DIGEST[,DIGEST...]] [-s UR
 | `--genome-digest` | One or more genome digests to restrict the listing to. The genomes need not exist locally. |
 | `-s, --genome-server` | One or more server URLs to use for this call only; not persisted to config. |
 | `-p, --append-server` | Append the provided servers to the configured list rather than replacing it. |
-| `--json` | Print JSON instead of a table: a list with one entry per server, in the shape `list --json` uses, with the server URL as `source` and no `missing` field. |
+| `--json` | Print JSON instead of a table: a list with one entry per server, in the shape `list --json` uses, with the server URL as `source` and only the `asset` field. |
 
 #### `seekr`
 
@@ -404,6 +429,7 @@ refgenie pull GENOME/ASSET [...]
 | `--all` | Pull all assets for the specified genome(s). |
 | `--all-genomes` | Apply the operation to all genomes available on subscribed servers. |
 | `--asset` | Pull one asset type across the specified genomes, e.g. `--asset fasta`. |
+| `--to` | Keep the asset group in this folder on another drive. The folder must exist, and the group must have no files yet; use `refgenie move` for one that has. |
 | `--init` | Register genome(s), named with `-g` or `--genome-digest`, without downloading asset files. |
 | `--skip-large` | Do not pull archives over the size cutoff. |
 | `--pull-large` | Pull all archives regardless of size. |
@@ -678,10 +704,12 @@ refgenie init
 | `-a, --genome-stage-folder` | Absolute path to the stage folder, where staged assets wait for `refgenie push`. |
 | `-v, --config-version` | Config version to initialize the config file with. |
 | `--default-server` / `--no-default-server` | Subscribe a new configuration to `https://api.refgenie.org` (default on; init makes no network call). `--no-default-server`, or `REFGENIE_SUBSCRIBE_DEFAULT_SERVER=false`, starts with no subscriptions. |
+| `--take-over` | Claim a genome folder that another refgenie setup marked as its own. Use it only when that setup's database is gone for good. See [One folder, one setup](configuration.md#one-folder-one-setup). |
 
 #### `purge`
 
-Purge the genome configuration.
+Delete the database and the genome folder, and the files of asset groups kept on
+other drives. Files linked with `add --link` are left alone.
 
 ```
 refgenie purge

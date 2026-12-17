@@ -3,6 +3,7 @@ import { ScopedLink } from '../common/ScopedLink';
 import { DigestChip } from '../common/DigestChip';
 import { FileSize } from '../common/FileSize';
 import { ServingModeBadges } from './ServingModeBadges';
+import { ExternalBadge } from './ExternalBadge';
 import { FilesMissingBadge } from './FilesMissingBadge';
 import type { Column } from '../common/DataTable';
 import type { AssetResponse } from '../../types/api';
@@ -41,6 +42,7 @@ export function AssetTable({
             <span>{asset.name}</span>
           )}
           <FilesMissingBadge present={asset.files_present} />
+          <ExternalBadge external={asset.external} />
         </span>
       ),
     },

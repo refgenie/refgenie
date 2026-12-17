@@ -516,6 +516,7 @@ EXPECTED_PROPERTIES = {
         "seek_keys",
         "is_default",
         "files_present",
+        "external",
     },
     "SeekKeyResponse": {"name", "value", "description", "type", "size"},
     "AssetClassPublic": {"id", "name", "version", "description", "serving_modes"},

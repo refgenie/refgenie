@@ -4,8 +4,9 @@ Local mode only: the dash reads ``genome_folder / asset.path`` directly, since
 a local install has no staged copy for ``/v4/.../files``. Routes require the
 local SPA's origin (never the bridge). Paths must be relative with no ``..``
 (400 ``invalid_path``), and after following symlinks must stay inside the
-asset directory or the genome's content store (``data/<genome_digest>``);
-anything else is 404, like a missing file.
+asset directory or the genome's content store (``data/<genome_digest>``, and
+the folders on other drives its asset groups are recorded in); anything else,
+an external asset included, is 404, like a missing file.
 """
 
 import os
@@ -135,25 +136,24 @@ def _asset_dir(rgc: Refgenie, asset_digest: str) -> _AssetDir:
     if recorded is None:
         # Recorded paths are relative; anything else is a corrupt row.
         raise _error(404, ErrorCode.FILE_NOT_FOUND, f"Asset {asset_digest} has no local files.")
-    genome_folder = Path(rgc.genome_folder)
     try:
-        genome_root = genome_folder.resolve(strict=True)
         directory = recorded.resolve(strict=True)
     except (OSError, RuntimeError):
-        raise _error(
-            404, ErrorCode.FILE_NOT_FOUND, f"Asset {asset_digest} has no files on disk."
-        ) from None
-    if not directory.is_dir() or not _is_within(directory, genome_root):
+        directory = None
+    # Colocation links lead to other groups of the genome, so all its folders are roots.
+    genome_digest = asset.asset_group.genome_digest
+    stored = [
+        group.storage_folder
+        for group in rgc.asset.group.list_all([genome_digest])
+        if group.storage_folder
+    ]
+    roots = tuple(Path(folder).resolve() for folder in (rgc.data_folder / genome_digest, *stored))
+    if (
+        directory is None
+        or not directory.is_dir()
+        or not any(_is_within(directory, root) for root in roots)
+    ):
         raise _error(404, ErrorCode.FILE_NOT_FOUND, f"Asset {asset_digest} has no files on disk.")
-    roots: tuple[Path, ...] = (directory,)
-    genome_digest = asset.asset_group.genome_digest if asset.asset_group else None
-    if genome_digest:
-        try:
-            content_store = (genome_folder / "data" / genome_digest).resolve(strict=True)
-        except (OSError, RuntimeError):
-            content_store = None
-        if content_store is not None and _is_within(directory, content_store):
-            roots = (directory, content_store)
     return _AssetDir(directory, roots)
 
 

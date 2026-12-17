@@ -1,0 +1,9 @@
+name: index
+version: 0.1.0
+description: A folder with one file that seek finds
+serving_modes: [file, archive]
+seek_keys:
+  index:
+    value: "index.bin"
+    description: The index file
+    type: file

@@ -27,7 +27,7 @@ def _add_fasta(r: Refgenie, asset_name: str = ASSET) -> None:
         asset_class_name="fasta",
         asset_group_name=GROUP,
         asset_name=asset_name,
-        rel_dir=f"data/fasta_payload_{asset_name}",
+        rel_dir=f"fasta_payload_{asset_name}",
         files=FASTA_FILES,
     )
 
@@ -47,6 +47,7 @@ class TestAliasTree:
             alias_folder,
             r.alias,
             AssetGroupManager(r.database_engine, r.genome),
+            r.asset.storage,
         )
 
         tree.render(digest, GROUP, ASSET)

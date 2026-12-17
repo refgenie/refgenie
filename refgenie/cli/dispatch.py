@@ -48,6 +48,7 @@ _DISPATCH: dict[type, Callable] = {
     curate.RemoveModel: curate.handle_remove,
     curate.RenameModel: curate.handle_rename,
     curate.InsertModel: curate.handle_add,
+    curate.MoveModel: curate.handle_move,
     getseq.GetseqModel: getseq.handle_getseq,
     pull.PullModel: pull.handle_pull,
     pull.MirrorModel: pull.handle_mirror,

@@ -19,6 +19,8 @@ from refgenie.config.db import DatabaseType, create_default_db_config
 from refgenie.const import TARGET_ALEMBIC_VERSION
 from refgenie.db.migrations.utils import run_sql_migrations
 from refgenie.exceptions import DatabaseMigrationError
+from refgenie.utils import folder_mark
+from tests.support.drives import DIGEST, add_index, open_index_world
 
 
 class TestDatabaseModels:
@@ -186,6 +188,30 @@ class TestAlembicChain:
             engine.dispose()
         run_sql_migrations(db_url=url)
 
+    @pytest.mark.parametrize("first", ["init", "another command"])
+    def test_a_database_with_assets_keeps_them(self, tmp_path, first):
+        """One made before ``external_path`` and ``storage_folder``, by 1.0.0a1 to a3."""
+        root = tmp_path / "world"
+        asset = add_index(open_index_world(root), "v1")
+        url = make_url(f"sqlite:///{root / 'catalog.sqlite'}")
+        _downgrade(url, "05b8e0386023")
+        (root / "genomes" / folder_mark.MARK).unlink()  # those versions left no mark
+        engine = create_engine(url)
+        assert "external_path" not in {c["name"] for c in inspect(engine).get_columns("asset")}
+
+        if first == "init":  # migrates nothing, and must not get in the way
+            r = Refgenie(database_engine=engine, suppress_migrations=True)
+            r.database.init(genome_folder=root / "genomes", genome_stage_folder=root / "stage")
+        r = Refgenie(database_engine=engine)
+
+        assert not r.database.needs_migration()
+        kept = r.asset.get("idx", "v1", genome_digest=DIGEST)
+        assert (kept.digest, kept.external_path) == (asset.digest, None)
+        assert kept.asset_group.storage_folder is None
+        assert Path(r.asset.seek(DIGEST, "idx", "v1", "index", force_exists=True)).read_text()
+        mark = folder_mark.read(root / "genomes")
+        assert mark["setup_id"] == r.configuration.get_latest().setup_id
+
     def test_needs_migration_does_not_leak_connections(self, tmp_path):
         """needs_migration must return its pooled connection every call;
         `MigrationContext.configure(engine.connect())` once never closed it."""
@@ -344,6 +370,7 @@ class TestSubscribe:
                     version=row.version,
                     genome_folder=row.genome_folder,
                     genome_stage_folder=row.genome_stage_folder,
+                    setup_id=row.setup_id,  # a dump keeps it
                 )
             )
             session.commit()

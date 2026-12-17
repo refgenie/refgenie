@@ -266,7 +266,10 @@ class TestStandalone:
             r.asset_class,
             r.genome,
             groups,
-            AliasTree(r.database_engine, r.genome_folder, r.alias_folder, r.alias, groups),
+            AliasTree(
+                r.database_engine, r.genome_folder, r.alias_folder, r.alias, groups, r.asset.storage
+            ),
+            r.asset.storage,
         )
         original = fasta_asset(r)
         stage_copy(r, original, "staging_standalone")
@@ -518,37 +521,26 @@ def _pull(client_rg, server_rg, **kwargs):
 class TestPull:
     """A pull killed mid-write must be reclaimable on re-run, never wedged."""
 
-    def test_pull_reclaims_an_orphaned_asset_directory(self, pull_setup, monkeypatch):
+    def test_pull_reclaims_an_orphaned_asset_directory(self, pull_setup):
         """
-        Killed after ``untar`` and before the commit, a pull left content at its
-        digest path with no row. Every re-run then hit ``asset_dir.exists()`` and
-        raised ``PullSkipped``, so only a human deleting the directory could clear
-        it. ``PullTransaction`` is neutered here because a ``SIGKILL`` runs no
-        ``__exit__``.
+        Content at a digest path with no row (a pull killed between its last
+        rename and its commit) may be damaged, so a pull replaces it, without
+        asking, instead of raising ``PullSkipped`` on every run.
         """
-        from refgenie.managers.transfer.puller import PullTransaction
-
         server_rg, client_rg = pull_setup
-        monkeypatch.setattr(PullTransaction, "_rollback", lambda self: None)
-        monkeypatch.setattr(client_rg.asset.content, "add", boom)
+        genome_digest = server_rg.alias.resolve(GENOME)
+        digest = server_rg.asset.get(GROUP, "default", genome_digest=genome_digest).digest
+        orphan = client_rg.genome_folder / "data" / genome_digest / GROUP / digest
+        orphan.mkdir(parents=True)
+        (orphan / "half").write_text("half a copy")
 
-        with pytest.raises(RuntimeError):
-            _pull(client_rg, server_rg, force=False)
-
-        genome_digest = client_rg.alias.resolve(GENOME)
-        group_dir = client_rg.genome_folder / "data" / genome_digest / GROUP
-        orphans = [p for p in group_dir.iterdir() if p.is_dir()]
-        assert orphans, "precondition: the interrupted pull left content on disk"
-
-        monkeypatch.undo()
         result = _pull(client_rg, server_rg, force=False)
 
         assert result is not None, "the orphan blocked every subsequent pull"
-        assert client_rg.asset.exists(
-            genome_digest=genome_digest, asset_group_name=GROUP, asset_name="default"
-        )
         content = client_rg.genome_folder / result.path
+        assert content == orphan
         assert (content / f"{genome_digest}.fa").exists(), "the reclaimed pull has no content"
+        assert not (content / "half").exists()
 
     def test_pull_re_renders_alias_tree_but_still_refuses_complete(self, pull_setup):
         """
@@ -808,7 +800,7 @@ class TestAssetNameContent:
             genome_digest=genome_digest, asset_group_name="fasta", asset_name=OLD_NAME
         )
         assert {n.name for n in asset.names} == {OLD_NAME, NEW_NAME}
-        asset_data, _, _ = r.asset.list_all(genome_digests=[genome_digest])
+        asset_data = r.asset.list_all(genome_digests=[genome_digest]).assets
         assert {f"fasta:{OLD_NAME}", f"fasta:{NEW_NAME}"} <= set(asset_data[genome_digest])
 
     def test_both_names_resolve_across_the_api(self, refgenie_built_versioned, genome_digest):
@@ -1027,7 +1019,7 @@ class TestBuildInTheRecipeImage:
         self._imaged_fasta_recipe(r, fixtures_path, tmp_path)
         calls = []
 
-        def on_the_host(engine, image, cmd, *, mounts):
+        def on_the_host(engine, image, cmd, *, mounts, read_only):
             calls.append((engine, image, mounts))
             # A pipe inside the quoted command: it only survives if the line
             # runs as one shell command rather than being split by pypiper.

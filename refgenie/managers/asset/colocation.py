@@ -21,9 +21,10 @@ def link_colocated_file(
     source_key: str,
     dest: str | None = None,
 ) -> str | None:
-    """Create one relative symlink to a parent asset's file.
+    """Create one symlink to a parent asset's file.
 
-    Shared by build and pull. The link is relative so the genome folder stays movable.
+    Shared by build and pull. The link is relative so the genome folder stays
+    movable, except in a group kept on another drive, where it must be absolute.
 
     Args:
         output_folder: The directory the link is created in.
@@ -55,9 +56,12 @@ def link_colocated_file(
         logger.debug(f"Colocation target already exists: {link_path}")
         return None
 
-    rel_target = os.path.relpath(parent_file, output_folder)
-    link_path.symlink_to(rel_target)
-    logger.info(f"Created colocation symlink: {link_path} -> {rel_target}")
+    if output_folder.resolve().is_relative_to(genome_folder.resolve()):
+        target = os.path.relpath(parent_file, output_folder)
+    else:
+        target = str(parent_file)
+    link_path.symlink_to(target)
+    logger.info(f"Created colocation symlink: {link_path} -> {target}")
     return dest_name
 
 
@@ -105,7 +109,7 @@ def create_colocation_symlinks(
     input_assets: dict | None,
     resolved_assets: dict[str, Asset | None] | None,
 ) -> list[str]:
-    """Create relative symlinks for colocated parent files.
+    """Create symlinks for colocated parent files.
 
     Args:
         output_folder: The child asset's output directory.

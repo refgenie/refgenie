@@ -156,7 +156,8 @@ succeeds. Read this table before writing code that inserts or deletes these rows
 
 | Model | Event | What it does on disk |
 | --- | --- | --- |
-| `Asset` | `before_delete` | Queues `genome_folder / asset.path` — the asset's content directory — for removal after commit. Logs a warning and proceeds if the directory is already gone. |
+| `Asset` | `before_delete` | Queues `genome_folder / asset.path` — the asset's content directory — for removal after commit. A link to an external asset's folder is unlinked, never followed. Logs a warning and proceeds if the directory is already gone. |
+| `AssetGroup` | `before_delete` | For a group kept on another drive (`storage_folder`): queues its link in `data/`, and the folder the link points to if it is empty, for removal after commit. |
 | `Alias` | `before_delete` | Queues the trees `alias_owned_paths` names — `alias/<name>/` and `builds/<name>/` — for removal after commit. Only fires for SQL-backed aliases; the local store's aliases (`_StoreAliases` in `managers/alias.py`) remove the same paths themselves, after the store has dropped the alias. |
 | `StagedAsset` | `before_delete` | Queues, for after commit: `mode="archive"` the staged tarball; `mode="file"` the staging directory of per-file symlinks. Then prunes the parent group directory if it is empty. Originals in `genome_folder` are untouched. |
 | `SeekKey` | `before_insert` | Read-only on disk. Stats the target file / directory / prefix glob to populate `seek_key.size`. Raises `ValueError` for an unsupported `SeekKeyType`. |
@@ -178,8 +179,8 @@ Consequences:
 - **A rollback never destroys data.** Rows come back and the files were never
   removed. A committed delete whose file removal failed leaves content with no
   catalog row, which is inert: no read path reaches it, and the
-  write paths reclaim it (see `AssetManager._place_content`,
-  `AssetPuller.pull`).
+  write paths reclaim it (see `AssetContentManager.add`,
+  `AssetPuller._check_replaceable`).
 - **The path listeners resolve `genome_folder` from the newest `configuration`
   row**, not from the live `Refgenie` object. A test or script that points
   `genome_folder` somewhere unexpected will have these listeners act there.
@@ -189,6 +190,12 @@ Consequences:
 
 This covers interruption of a single process. It does not coordinate
 concurrent writers in separate processes.
+
+Any code that writes or deletes the files of an asset group must hold the
+group's lock, `rgc.asset.storage.use(genome_digest, group)`. Commands share it,
+and nesting it is fine. `move` takes it alone, so files never move under a
+running pull or build. See "Files outside the genome folder" in
+[design-notes.md](../design-notes.md).
 
 ## Code formatting
 

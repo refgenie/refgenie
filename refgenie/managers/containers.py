@@ -8,7 +8,9 @@ on a laptop; Apptainer runs the same image on a cluster with no Docker daemon.
 import os
 import shlex
 import shutil
+from collections.abc import Iterable
 from enum import StrEnum
+from pathlib import Path
 from subprocess import DEVNULL, CalledProcessError, TimeoutExpired, check_output, run
 
 from refgenie.config import config
@@ -130,7 +132,32 @@ def one_shot(
     return check_output(argv, stdin=DEVNULL, timeout=timeout, env=_env(engine)).decode("utf-8")
 
 
-def wrap(engine: ContainerEngine, image: str, cmd: str, *, mounts: list[str]) -> str:
+def folders_behind(content: Path) -> list[str]:
+    """
+    Every folder that an asset's content folder, or a link in it, leads to.
+
+    A link to a folder that is not mounted is dead inside a container. That is
+    an external asset's folder, the folder of a group on another drive, and
+    wherever the links inside them point, step by step.
+    """
+    folders = {}
+    for path in [content.parent, content, *content.rglob("*")]:
+        steps = set()
+        while path.is_symlink() and path not in steps:
+            steps.add(path)
+            path = Path(os.path.normpath(path.parent / os.readlink(path)))
+            folders[str(path if path.is_dir() else path.parent)] = None
+    return list(folders)
+
+
+def wrap(
+    engine: ContainerEngine,
+    image: str,
+    cmd: str,
+    *,
+    mounts: list[str],
+    read_only: Iterable[str] = (),
+) -> str:
     """The shell string that runs ``cmd`` inside ``image``, for pypiper to run.
 
     Each mount is visible at the same path inside, which the relative
@@ -147,21 +174,28 @@ def wrap(engine: ContainerEngine, image: str, cmd: str, *, mounts: list[str]) ->
         image: The image, as a recipe's ``docker_image`` names it.
         cmd: The recipe command, interpreted by ``sh`` inside the image.
         mounts: Host paths to make visible at the same path inside.
+        read_only: More host paths, which the command may not write to.
 
     Returns:
         str: A shell command line.
     """
     mounts = list(dict.fromkeys(mounts))
+    read_only = [m for m in dict.fromkeys(read_only) if m not in mounts]
     if engine is ContainerEngine.docker:
         cwd = os.getcwd()
         argv = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}"]
         for mount in dict.fromkeys([*mounts, cwd]):
-            argv += ["-v", f"{mount}:{mount}"]
+            if mount not in read_only:
+                argv += ["-v", f"{mount}:{mount}"]
+        for mount in read_only:
+            argv += ["-v", f"{mount}:{mount}:ro"]
         argv += ["--workdir", cwd, "--entrypoint", "sh", image, "-c", cmd]
         return shlex.join(argv)
     argv = ["apptainer", "exec", "--cleanenv"]
     for mount in mounts:
         argv += ["--bind", mount]
+    for mount in read_only:
+        argv += ["--bind", f"{mount}:{mount}:ro"]
     argv += [_image_uri(image), "sh", "-c", cmd]
     prefix = (
         f"APPTAINER_CACHEDIR={shlex.quote(str(config.apptainer_cachedir))} "
