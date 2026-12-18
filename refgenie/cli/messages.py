@@ -29,6 +29,7 @@ COMMAND_GROUPS = {
     "Asset definitions": ["data-channel", "generate", "remote"],
     "Federation": ["store"],
     "Sequences": ["getseq"],
+    "Feedback": ["feedback"],
 }
 
 SUBPARSER_MESSAGES = {
@@ -43,6 +44,7 @@ SUBPARSER_MESSAGES = {
     "add": "Add local asset to the config file.",
     "remove": "Remove a local asset.",
     "getseq": "Get sequences from a genome.",
+    "feedback": "Send a note to a refgenie server's maintainers.",
     "rename": "Rename an asset.",
     "move": "Keep an asset group's files on another drive.",
     "id": "Return the asset digest.",

@@ -31,6 +31,7 @@ The full list, with request and response formats, is at `/docs` (Swagger UI) and
 | `/seqcol` | [GA4GH sequence collections](https://ga4gh.github.io/refget/seqcols/) for the server's genomes |
 | `/service-info` | What this server is and which features it has |
 | `/mcp` | A read-only [MCP server](../mcp.md) for AI assistants |
+| `/v4/feedback` | Takes a note for the maintainers, when [feedback](#feedback-and-error-reports) is on |
 | `/v4/healthcheck` | Returns `{"status": "ok"}` |
 
 Downloads redirect to a remote when the asset was pushed to one. See [Remotes on a server](remotes.md).
@@ -53,10 +54,17 @@ The server reads the same variables as the CLI, plus a few of its own.
 | `DATA_CHANNELS_CONFIG_PATH` | the packaged `data_channels.yaml` | Which data channels to re-serve |
 | `DOWNLOAD_COUNT_DUMP_JOB_INTERVAL_SECONDS` | `60` | How often download counts are saved |
 | `REFGENIE_SERVER_PLUGINS` | `false` | Run [plugins](../plugins.md) on the server |
+| `TELLTALE_DB_URL` | unset | Turns on [feedback and error reports](#feedback-and-error-reports), stored in this database |
 
 ## Download counts
 
 The server counts archive downloads (`/v4/archives/{asset_digest}/download`) in memory and adds them to the database every `DOWNLOAD_COUNT_DUMP_JOB_INTERVAL_SECONDS`. The totals appear as `download_count` in `/v4/archives`.
+
+## Feedback and error reports
+
+Set `TELLTALE_DB_URL` to collect notes from users and a record of what goes wrong. Without it, the server records nothing and has no feedback route. The server uses [telltale](https://github.com/databio/telltale): give it a database of its own, such as `sqlite:////var/lib/refgenie/telltale.db` or a PostgreSQL URL, where it keeps its own tables. It records errors, empty searches, missing genomes and slow requests, by route and never by full URL, and the time each MCP tool call takes.
+
+Notes come from the web UI's Send feedback button, from `refgenie feedback "..."`, from a `POST` to `/v4/feedback`, and from AI assistants through the MCP `send_feedback` tool. refgenie has no sign-in, so anyone may send one, up to 40 notes a day in all. Set `TELLTALE_OPEN_INTAKE=false` to turn notes and browser error reports off while still recording errors; the button and the MCP tool then go away too. If the web UI is on another origin than the API, set `TELLTALE_ALLOWED_ORIGINS` to it (such as `https://refgenie.org`), so its requests are counted as the web UI's. Behind a proxy, set `TELLTALE_PROXY_HOPS` so the per-sender limits see each caller. To read what came in, set `TELLTALE_READ_KEY` (16 characters or more) and point the `telltale` command at `/v4/_telltale`. The other `TELLTALE_*` settings are in [telltale's configuration reference](https://github.com/databio/telltale/blob/main/docs/reference/configuration.md).
 
 ## Species names (`species.json`)
 

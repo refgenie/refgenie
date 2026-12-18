@@ -92,6 +92,8 @@ def _capabilities(mode: AppMode) -> dict[str, bool]:
     ``recipes_write`` and ``asset_classes_write`` are always false: they take a
     server-side path or URL, so they stay CLI-only.
     """
+    from refgenie.server import telltale_hooks
+
     is_local = mode == APP_MODE_LOCAL
     return {
         "pull": is_local,
@@ -111,6 +113,7 @@ def _capabilities(mode: AppMode) -> dict[str, bool]:
         "seqcol": not is_local,
         "drs": not is_local,
         "local_files": is_local,
+        "feedback": not is_local and telltale_hooks.takes_feedback(),
     }
 
 
@@ -209,6 +212,10 @@ def _mount_mcp(app: FastAPI, rg: Refgenie) -> None:
     from refgenie.mcp.tools import set_refgenie as set_mcp_refgenie
 
     set_mcp_refgenie(rg, public_url=REFGENIE_PUBLIC_URL)
+    from refgenie.mcp.tools import _PARAMS as mcp_params
+    from refgenie.server import telltale_hooks
+
+    telltale_hooks.register_mcp_feedback(mcp_server, mcp_params)
     # The default DNS-rebinding guard rejects every non-loopback Host; this API is public.
     mcp_app = mcp_server.streamable_http_app(
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False)
@@ -365,6 +372,11 @@ def create_app(
 
     if not is_local:
         app.add_middleware(EndpointHitCounterMiddleware)
+        # Server mode only; on when TELLTALE_DB_URL is set. Before the routers,
+        # so its /v4/feedback route is registered ahead of the SPA catch-all.
+        from refgenie.server import telltale_hooks
+
+        telltale_hooks.install(app)
 
     if is_local:
         from refgenie.server.errors import install_error_handlers

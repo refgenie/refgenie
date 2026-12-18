@@ -8,6 +8,7 @@ import { useUiConfig } from '../../hooks/useUiConfig';
 import { useApiClient } from '../../hooks/useApiClient';
 import { ApiLink } from '../common/ApiLink';
 import { ExternalLink } from '../common/ExternalLink';
+import { TelltaleFeedback } from '../common/TelltaleFeedback';
 import { instanceUrl } from '../../services/instanceLinks';
 import { PROJECT_LINKS } from '../../services/projectLinks';
 
@@ -26,6 +27,7 @@ export function Footer() {
         </Link>
         <ExternalLink href={PROJECT_LINKS.github}>Source</ExternalLink>
         <ExternalLink href={PROJECT_LINKS.issues}>Report a problem</ExternalLink>
+        <TelltaleFeedback />
         <ApiLink href={instanceUrl(client.baseUrl, '/openapi.json')}>
           API schema
         </ApiLink>

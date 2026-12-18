@@ -199,6 +199,7 @@ errors by default; set `REFGENIE_LOG_LEVEL=INFO` for more.
 | Asset definitions | `data-channel`, `generate`, `remote` |
 | Federation | `store` |
 | Sequences | `getseq` |
+| Feedback | `feedback` |
 
 Give several values to a list option comma-separated (`-a hg38,GRCh38`) or by
 repeating the option (`-a hg38 -a GRCh38`). Values separated by spaces are an
@@ -965,6 +966,27 @@ refgenie getseq (-g ALIAS | --genome-digest DIGEST) -l LOCUS [--zero-based] [--f
 refgenie getseq -g hg38 -l chrM:1-60                # the first 60 bases
 refgenie getseq -g hg38 -l chrM:0-60 --zero-based   # the same 60 bases
 refgenie getseq -g hg38 -l chrM:1-120 --fasta > chrM_start.fa
+```
+
+### Feedback
+
+#### `feedback`
+
+Send a note to the maintainers of a refgenie server. Nothing is sent unless you
+run this command. A server takes notes only when its operator has turned
+feedback on.
+
+```
+refgenie feedback TEXT [-s SERVER] [-c CATEGORY]
+```
+
+| Option | Description |
+| --- | --- |
+| `-s, --server` | The server to send the note to. Default `https://api.refgenie.org`. |
+| `-c, --category` | One of `bug`, `idea`, `question`, `other`. |
+
+```bash
+refgenie feedback "hg38 has no bowtie2 index" -c idea
 ```
 
 ## Related documentation

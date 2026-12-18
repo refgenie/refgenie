@@ -1,0 +1,14 @@
+/* The standalone page (index.html) only: page background and a dark theme for the console tokens. */
+:where(html, body) { margin: 0; }
+body { background: #f6f7f9; color: #1d2330; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.tt-console { min-height: 100vh; --tt-bg: #f6f7f9; --tt-surface: #fff; }
+@media (prefers-color-scheme: dark) {
+  body { background: #14171d; color: #e4e7ee; }
+  .tt-console {
+    --tt-bg: #14171d; --tt-surface: #1c2028; --tt-surface-raised: #1c2028;
+    --tt-accent: #6ea2ff; --tt-accent-fg: #0b1220; --tt-ok: #52c98a; --tt-warn: #e0b04a; --tt-bad: #ff8a80;
+    --tt-toast-bg: #e4e7ee; --tt-toast-fg: #14171d;
+    --tt-series-1: #338ced; --tt-series-2: #e76624; --tt-series-3: #00a888; --tt-series-4: #d28e05;
+    --tt-series-5: #e24d8b; --tt-series-6: #0aac23; --tt-series-7: #9887ef; --tt-series-8: #eb6263;
+  }
+}

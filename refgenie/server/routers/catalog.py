@@ -21,6 +21,7 @@ from refgenie.exceptions import (
 from refgenie.models import GenomeAlias, display_alias
 from refgenie.server.dependencies import DbId, get_refgenie
 from refgenie.server.errors import ErrorCode
+from refgenie.server import telltale_hooks
 from refgenie.server.pagination import PageParams, PageResponse, get_page_params, respond
 from refgenie.server.routers import helpers
 from refgenie.server.schemas import (
@@ -115,6 +116,13 @@ def list_genomes(
             offset=paging.offset,
             limit=paging.page_size,
         )
+    if page.total == 0:
+        if alias:
+            telltale_hooks.dead_end("alias_not_found", entity=("alias", alias))
+        elif search.to_search() is not None:
+            telltale_hooks.dead_end(
+                "search_empty", detail={"query_len": len(search.q or ""), "result_count": 0}
+            )
     return respond(page, paging, GenomeResponse.of)
 
 
@@ -166,6 +174,7 @@ def get_genome(digest: str, rgc: Refgenie = Depends(get_refgenie)):
     except UnservedStoreError as e:
         raise _no_collection(e, digest) from None
     except MissingGenomeError:
+        telltale_hooks.dead_end("genome_not_found", entity=("genome", digest))
         raise _genome_not_found(digest, rgc) from None
     response = GenomeDetailResponse.model_validate(detail.genome, from_attributes=True)
     response.common_name = detail.common_name
@@ -267,6 +276,7 @@ def get_asset(digest: str, request: Request, rgc: Refgenie = Depends(get_refgeni
     try:
         return _asset_response_for(request, rgc)(rgc.asset.get_by_digest(digest))
     except MissingAssetError:
+        telltale_hooks.dead_end("asset_not_found", entity=("asset", digest))
         raise HTTPException(status_code=404, detail=f"Asset {digest} not found") from None
 
 
@@ -519,6 +529,7 @@ def get_alias(name: str, rgc: Refgenie = Depends(get_refgenie)):
     try:
         digest = rgc.alias.resolve(GenomeAlias(name))
     except MissingAliasError:
+        telltale_hooks.dead_end("alias_not_found", entity=("alias", name))
         raise HTTPException(status_code=404, detail=f"Alias '{name}' not found")
 
     try:

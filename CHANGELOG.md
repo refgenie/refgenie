@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   setup refuses a folder that another one marked, so two setups never share
   files by mistake. `refgenie init --take-over` claims the genome folder of a
   setup whose database is gone.
+- A server with `TELLTALE_DB_URL` set takes feedback notes (the web UI's Send
+  feedback button, `refgenie feedback`, and an MCP `send_feedback` tool) and
+  records errors, dead ends and slow requests. See the server reference.
 
 ### Changed
 

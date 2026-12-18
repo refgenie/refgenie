@@ -13,6 +13,7 @@ import {
   resolveLocalApiBase,
 } from '../services/clients';
 import { loadUiConfig } from '../services/config';
+import { initTelltale } from '../services/telltale';
 import { LoadingState } from '../components/common/states';
 import type { UiConfig } from '../types/ui';
 
@@ -42,6 +43,7 @@ export function ConfigProvider({ children, config: seeded }: ConfigProviderProps
 
   const value = useMemo(() => {
     if (!config) return undefined;
+    initTelltale(config, resolveApiBase(config));
     return {
       config,
       client: createClient(resolveApiBase(config)),

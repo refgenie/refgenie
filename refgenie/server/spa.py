@@ -201,7 +201,12 @@ def mount_spa(app: FastAPI, dist: "Path | None", shell: bool = True, root_path: 
                 )
 
         if not shell:
-            return HTMLResponse(SERVER_LANDING_HTML) if not full_path else _json_404(full_path)
+            if not full_path:
+                return HTMLResponse(SERVER_LANDING_HTML)
+            from refgenie.server import telltale_hooks
+
+            telltale_hooks.guessed_endpoint(full_path)
+            return _json_404(full_path)
 
         # An unmatched API path is a JSON 404, not the HTML shell.
         if _is_api_path("/" + full_path):

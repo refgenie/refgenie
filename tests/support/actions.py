@@ -15,7 +15,7 @@ PUBLIC_ORIGIN = "https://refgenie.org"
 EVIL_ORIGIN = "https://evil.example"
 
 
-#: Shared capability vocabulary -- the same seventeen keys /service-info emits.
+#: Shared capability vocabulary -- the same keys /service-info emits.
 CAPABILITY_KEY_SET = {
     "pull",
     "build",
@@ -34,6 +34,7 @@ CAPABILITY_KEY_SET = {
     "seqcol",
     "drs",
     "local_files",
+    "feedback",
 }
 
 

@@ -112,7 +112,7 @@ module-root = ""
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["*.ipynb"]
+extend-exclude = ["*.ipynb", "refgenie/server/vendor"]
 
 [tool.ruff.lint]
 select = [
