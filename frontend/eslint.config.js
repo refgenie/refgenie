@@ -5,7 +5,16 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'src/styles/utilities.css', 'src/styles/modal.css'] },
+  {
+    // src/vendor/telltale is copied in by telltale's scripts/vendor.sh and never edited.
+    ignores: [
+      'dist',
+      'node_modules',
+      'src/styles/utilities.css',
+      'src/styles/modal.css',
+      'src/vendor/telltale',
+    ],
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],

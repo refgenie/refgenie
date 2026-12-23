@@ -9,7 +9,7 @@ Install from [PyPI](https://pypi.org/project/refgenie/). Refgenie 1.0 is a
 pre-release, so ask for it by version:
 
 ```bash
-pip install "refgenie>=1.0.0a3"
+pip install "refgenie>=1.0.0a4"
 ```
 
 The base install provides the CLI and the Python API. `refgenie dash`,
@@ -21,7 +21,7 @@ Check the installed version:
 
 ```bash
 $ refgenie --version
-refgenie 1.0.0a3
+refgenie 1.0.0a4
 ```
 
 ## Getting started
@@ -191,7 +191,7 @@ errors by default; set `REFGENIE_LOG_LEVEL=INFO` for more.
 
 | Group | Commands |
 | --- | --- |
-| Asset management | `list`, `asset`, `seek`, `add`, `remove`, `rename`, `id`, `build`, `populate` |
+| Asset management | `list`, `asset`, `seek`, `add`, `remove`, `rename`, `move`, `id`, `build`, `populate` |
 | Remote operations | `listr`, `seekr`, `pull`, `push`, `mirror`, `populater`, `compare` |
 | Genome management | `genome` |
 | Server | `serve`, `dash`, `subscribe`, `unsubscribe`, `catalog-export`, `catalog-prune` |
@@ -199,6 +199,7 @@ errors by default; set `REFGENIE_LOG_LEVEL=INFO` for more.
 | Asset definitions | `data-channel`, `generate`, `remote` |
 | Federation | `store` |
 | Sequences | `getseq` |
+| Feedback | `feedback` |
 
 Give several values to a list option comma-separated (`-a hg38,GRCh38`) or by
 repeating the option (`-a hg38 -a GRCh38`). Values separated by spaces are an
@@ -225,11 +226,27 @@ refgenie list [-g ALIAS[,ALIAS...]] [--genome-digest DIGEST[,DIGEST...]]
 | `--genome-digest` | One or more genome digests to restrict the listing to. |
 | `--json` | Print JSON instead of a table. |
 
-With `--json`, `list` prints one entry per source, here `local`. The `assets`
-strings are `group:name`, so `<alias>/<asset>` is a registry path:
+`list` checks that each asset's folder is still on disk. An asset whose
+folder is gone stays in the list, marked `(missing)`, with a note on how to
+fix it: `refgenie remove` it, then build or pull it again if you need it.
+Build and pull skip an asset that is still listed, so remove it first. Its
+name stays taken until you do.
+
+An asset linked with `add --link` is marked `(external)`. `list` does not check
+its files. An asset kept on another drive is marked with that folder, and
+`offline` while the drive cannot be reached.
+
+With `--json`, `list` prints one entry per source, here `local`. Each asset has
+these fields:
+
+- `asset`: `group:name`, so `<alias>/<asset>` is a registry path
+- `missing`: true when its folder is gone
+- `offline`: true when its drive cannot be reached
+- `external_path`: the folder that an external asset is linked to, or null
+- `storage_folder`: the folder on another drive that holds its group, or null
 
 ```json
-[{"source": "local", "genomes": [{"digest": "AHyVecap0miRdrz6ZffizkZQUOJJBO2c", "aliases": ["athaliana"], "assets": ["fasta:default", "bowtie2_index:default"]}]}]
+[{"source": "local", "genomes": [{"digest": "AHyVecap0miRdrz6ZffizkZQUOJJBO2c", "aliases": ["athaliana"], "assets": [{"asset": "fasta:default", "missing": false, "offline": false, "external_path": null, "storage_folder": null}]}]}]
 ```
 
 #### `asset list`
@@ -261,7 +278,8 @@ refgenie add ASSET-REGISTRY-PATHS [...] -p PATH -c ASSET_CLASS
 
 | Option | Description |
 | --- | --- |
-| `-p, --path` | Relative local path to the asset. **Required.** |
+| `-p, --path` | The folder to add: a path relative to the genome folder, which it must be in. Refgenie moves it into its own storage. With `--link`, an absolute path outside the genome folder. **Required.** |
+| `--link` | Leave the files where they are and link to them. Refgenie never changes or deletes them, and they must stay at this path. |
 | `-c, --asset-class` | Name of the asset's asset class. **Required.** |
 | `-d, --description` | Description of the asset. |
 | `-k, --seek-keys` | Non-path seek key values, as `name=value`. Repeat for multiple keys. |
@@ -278,6 +296,7 @@ refgenie remove ASSET-REGISTRY-PATHS [...]
 | Option | Description |
 | --- | --- |
 | `-f, --force` | Do not prompt before removing. |
+| `--drop-offline` | Remove the asset from the catalog even if its drive cannot be reached. Its files stay on that drive. |
 | `-a, --aliases` | Also remove the genome alias if this was the genome's last asset. |
 | `--genome-digest` | Name the genome by digest instead of by the alias in the registry path; leave the genome out of the path (e.g. `seek fasta --genome-digest DIGEST`). Reaches a genome with no alias. |
 
@@ -293,6 +312,20 @@ refgenie rename ASSET-REGISTRY-PATHS [...] -n NEW_ASSET_NAME
 | --- | --- |
 | `-n, --new-asset-name` | New name for the asset. **Required.** |
 | `--genome-digest` | Name the genome by digest instead of by the alias in the registry path; leave the genome out of the path (e.g. `seek fasta --genome-digest DIGEST`). Reaches a genome with no alias. |
+
+#### `move`
+
+Keep the files of an asset group on another drive. The whole group moves. See
+[Keep assets on another drive](configuration.md#keep-assets-on-another-drive).
+
+```
+refgenie move GENOME/ASSET-GROUP [...] --to FOLDER
+```
+
+| Option | Description |
+| --- | --- |
+| `--to` | An existing folder on the other drive, or `genome-folder` to bring the files back. **Required.** |
+| `--genome-digest` | Name the genome by digest instead of by the alias in the registry path; leave the genome out of the path (e.g. `move fasta --genome-digest DIGEST`). Reaches a genome with no alias. |
 
 #### `id`
 
@@ -366,7 +399,7 @@ refgenie listr [-g ALIAS[,ALIAS...]] [--genome-digest DIGEST[,DIGEST...]] [-s UR
 | `--genome-digest` | One or more genome digests to restrict the listing to. The genomes need not exist locally. |
 | `-s, --genome-server` | One or more server URLs to use for this call only; not persisted to config. |
 | `-p, --append-server` | Append the provided servers to the configured list rather than replacing it. |
-| `--json` | Print JSON instead of a table: a list with one entry per server, in the shape `list --json` uses, with the server URL as `source`. |
+| `--json` | Print JSON instead of a table: a list with one entry per server, in the shape `list --json` uses, with the server URL as `source` and only the `asset` field. |
 
 #### `seekr`
 
@@ -397,6 +430,7 @@ refgenie pull GENOME/ASSET [...]
 | `--all` | Pull all assets for the specified genome(s). |
 | `--all-genomes` | Apply the operation to all genomes available on subscribed servers. |
 | `--asset` | Pull one asset type across the specified genomes, e.g. `--asset fasta`. |
+| `--to` | Keep the asset group in this folder on another drive. The folder must exist, and the group must have no files yet; use `refgenie move` for one that has. |
 | `--init` | Register genome(s), named with `-g` or `--genome-digest`, without downloading asset files. |
 | `--skip-large` | Do not pull archives over the size cutoff. |
 | `--pull-large` | Pull all archives regardless of size. |
@@ -671,10 +705,12 @@ refgenie init
 | `-a, --genome-stage-folder` | Absolute path to the stage folder, where staged assets wait for `refgenie push`. |
 | `-v, --config-version` | Config version to initialize the config file with. |
 | `--default-server` / `--no-default-server` | Subscribe a new configuration to `https://api.refgenie.org` (default on; init makes no network call). `--no-default-server`, or `REFGENIE_SUBSCRIBE_DEFAULT_SERVER=false`, starts with no subscriptions. |
+| `--take-over` | Claim a genome folder that another refgenie setup marked as its own. Use it only when that setup's database is gone for good. See [One folder, one setup](configuration.md#one-folder-one-setup). |
 
 #### `purge`
 
-Purge the genome configuration.
+Delete the database and the genome folder, and the files of asset groups kept on
+other drives. Files linked with `add --link` are left alone.
 
 ```
 refgenie purge
@@ -930,6 +966,27 @@ refgenie getseq (-g ALIAS | --genome-digest DIGEST) -l LOCUS [--zero-based] [--f
 refgenie getseq -g hg38 -l chrM:1-60                # the first 60 bases
 refgenie getseq -g hg38 -l chrM:0-60 --zero-based   # the same 60 bases
 refgenie getseq -g hg38 -l chrM:1-120 --fasta > chrM_start.fa
+```
+
+### Feedback
+
+#### `feedback`
+
+Send a note to the maintainers of a refgenie server. Nothing is sent unless you
+run this command. A server takes notes only when its operator has turned
+feedback on.
+
+```
+refgenie feedback TEXT [-s SERVER] [-c CATEGORY]
+```
+
+| Option | Description |
+| --- | --- |
+| `-s, --server` | The server to send the note to. Default `https://api.refgenie.org`. |
+| `-c, --category` | One of `bug`, `idea`, `question`, `other`. |
+
+```bash
+refgenie feedback "hg38 has no bowtie2 index" -c idea
 ```
 
 ## Related documentation

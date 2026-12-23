@@ -57,6 +57,7 @@ Capability keys, and what each gates:
 | `archives` | server | the archive listing and `.tgz` downloads |
 | `seqcol` | server | the `/seqcol` GA4GH sequence-collections service |
 | `drs` | server | the GA4GH DRS endpoints |
+| `feedback` | server, when its operator turned it on | notes for the maintainers at `POST /v4/feedback` |
 | `pull` `build` `delete` `genome_init` `aliases_write` `subscriptions` `data_channels` `remote_browse` `jobs` `jobs_cancel` `local_files` | local | the `/v1` command surface |
 | `recipes_write` `asset_classes_write` | never | reserved; these stay CLI-only |
 
@@ -354,7 +355,7 @@ Use `/mcp` exactly, with no trailing slash. Only server mode has `/mcp`;
 check `"mode": "server"` in `/service-info` first.
 
 **Over stdio, against the user's own database**, with the `refgenie-mcp`
-command from `pip install "refgenie[mcp]>=1.0.0a3"`; setup is in the CLI
+command from `pip install "refgenie[mcp]>=1.0.0a4"`; setup is in the CLI
 [SKILL.md](https://docs.refgenie.org/SKILL.md).
 
 The tools:

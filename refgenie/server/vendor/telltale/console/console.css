@@ -1,0 +1,333 @@
+/* telltale console styles. Restyle them from the host app; do not edit the vendored copy.
+ *
+ * - One block, `.tt-console`, plus `.tt-badge`. Elements are `tt-console__*`, modifiers `--*` (BEM).
+ * - Every value comes from a `--tt-*` custom property declared on `.tt-console` (list: console/README.md).
+ * - Font family, font size and text color are inherited from the host unless you set the tokens.
+ * - Every selector sits inside `:where()`, so specificity is zero: any host rule wins, no `!important` needed.
+ * - Mobile first. Rows are one line from 40rem up.
+ */
+
+:where(.tt-console) {
+  /* color */
+  --tt-fg: currentColor;
+  --tt-muted: color-mix(in srgb, currentColor 62%, transparent);
+  --tt-bg: transparent;
+  --tt-surface: transparent;
+  --tt-surface-raised: Canvas;
+  --tt-border: color-mix(in srgb, currentColor 20%, transparent);
+  --tt-hover-bg: color-mix(in srgb, currentColor 6%, transparent);
+  --tt-selected-bg: color-mix(in srgb, var(--tt-accent) 10%, transparent);
+  --tt-chip-bg: color-mix(in srgb, currentColor 9%, transparent);
+  --tt-accent: #2563eb;
+  --tt-logo-accent: #e5484d;     /* the coral pulse in the header logo */
+  --tt-accent-fg: #fff;
+  --tt-focus: var(--tt-accent);
+  --tt-ok: #17794a;
+  --tt-warn: #9a6700;
+  --tt-bad: #b3261e;
+  --tt-shadow: 0 0 1.5rem rgb(0 0 0 / 0.2);
+  --tt-toast-bg: CanvasText;
+  --tt-toast-fg: Canvas;
+  /* chart series, in this order: a validated categorical palette (blue, orange, aqua, yellow, magenta, green, violet,
+     red) for a light surface; set the dark steps on a dark page. `other` is the gray of anything past the named series. */
+  --tt-series-1: #257de0;
+  --tt-series-2: #f47230;
+  --tt-series-3: #00b894;
+  --tt-series-4: #f2a600;
+  --tt-series-5: #ee7fac;
+  --tt-series-6: #008a17;
+  --tt-series-7: #6a4ce2;
+  --tt-series-8: #ec4647;
+  --tt-series-other: color-mix(in srgb, currentColor 32%, transparent);
+  /* type (inherit from the host by default) */
+  --tt-font-family: inherit;
+  --tt-font-size: inherit;
+  --tt-font-family-mono: ui-monospace, Menlo, Consolas, monospace;
+  --tt-font-size-sm: 0.85em;
+  --tt-font-size-lg: 1.1em;
+  --tt-line-height: 1.35;
+  --tt-weight-strong: 600;
+  /* space (compact) */
+  --tt-space-1: 0.125rem;
+  --tt-space-2: 0.25rem;
+  --tt-space-3: 0.5rem;
+  --tt-space-4: 0.75rem;
+  --tt-space-5: 1rem;
+  /* shape */
+  --tt-border-width: 1px;
+  --tt-radius: 0.25rem;
+  --tt-radius-pill: 999px;
+  /* layout */
+  --tt-main-width: 64rem;
+  --tt-panel-width: 36rem;
+  --tt-panel-top: 0px;           /* hosts with a fixed or tall header set this so the panel starts below it */
+  --tt-kind-width: 5rem;
+  --tt-z-panel: 10;
+  --tt-z-toast: 20;
+  /* controls */
+  --tt-button-bg: var(--tt-surface);
+  --tt-button-fg: var(--tt-fg);
+  --tt-button-border: var(--tt-border);
+  --tt-button-padding: var(--tt-space-2) var(--tt-space-4);
+  --tt-input-bg: var(--tt-surface);
+  --tt-input-fg: var(--tt-fg);
+  --tt-input-border: var(--tt-border);
+  --tt-input-padding: var(--tt-space-2) var(--tt-space-3);
+}
+
+/* ---- root ---- */
+:where(.tt-console) {
+  display: block;
+  box-sizing: border-box;
+  background: var(--tt-bg);
+  color: var(--tt-fg);
+  font-family: var(--tt-font-family);
+  font-size: var(--tt-font-size);
+  line-height: var(--tt-line-height);
+}
+:where(.tt-console, .tt-console *, .tt-console *::before, .tt-console *::after) { box-sizing: border-box; }
+:where(.tt-console :focus-visible) { outline: 2px solid var(--tt-focus); outline-offset: 2px; }
+
+/* ---- header ---- */
+:where(.tt-console__top) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--tt-space-2) var(--tt-space-5);
+  padding: var(--tt-space-2) var(--tt-space-4);
+  background: var(--tt-surface); border-bottom: var(--tt-border-width) solid var(--tt-border);
+}
+:where(.tt-console__title) { display: flex; align-items: center; gap: var(--tt-space-3); margin: 0; font-size: var(--tt-font-size-lg); font-weight: var(--tt-weight-strong); font-family: inherit; color: inherit; }
+:where(.tt-console__logo) { display: inline-flex; width: 1.5em; height: 1.5em; flex: none; }
+:where(.tt-console__logo svg) { width: 100%; height: 100%; }
+:where(.tt-console__tabs) { display: flex; flex-wrap: wrap; gap: var(--tt-space-1); }
+:where(.tt-console__tab) {
+  font: inherit; color: inherit; cursor: pointer; margin: 0;
+  background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  padding: var(--tt-space-2) var(--tt-space-3);
+}
+:where(.tt-console__tab:hover) { background: var(--tt-hover-bg); }
+:where(.tt-console__tab--current) { border-bottom-color: var(--tt-accent); font-weight: var(--tt-weight-strong); }
+:where(.tt-console__tools) { display: flex; flex-wrap: wrap; gap: var(--tt-space-2) var(--tt-space-4); align-items: center; margin-left: auto; }
+:where(.tt-console__label) { display: flex; gap: var(--tt-space-2); align-items: center; color: var(--tt-muted); }
+
+/* ---- layout ---- */
+:where(.tt-console__main) { max-width: var(--tt-main-width); margin: 0 auto; padding: var(--tt-space-4); }
+:where(.tt-console__card) {
+  background: var(--tt-surface); border: var(--tt-border-width) solid var(--tt-border); border-radius: var(--tt-radius);
+  padding: var(--tt-space-4); margin-bottom: var(--tt-space-4);
+}
+:where(.tt-console__heading) { margin: 0 0 var(--tt-space-3); font-size: var(--tt-font-size-lg); font-weight: var(--tt-weight-strong); font-family: inherit; color: inherit; }
+/* heading levels: 2 = __heading, 3 = __subheading, 4 = __minorheading */
+:where(.tt-console__subheading) { margin: var(--tt-space-5) 0 var(--tt-space-2); font-size: inherit; font-weight: var(--tt-weight-strong); font-family: inherit; color: inherit; }
+:where(.tt-console__minorheading, .tt-console__section-label) {
+  margin: var(--tt-space-4) 0 var(--tt-space-2); font-size: var(--tt-font-size-sm); font-weight: var(--tt-weight-strong);
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--tt-muted); font-family: inherit;
+}
+:where(.tt-console__section-label) { margin-top: var(--tt-space-5); }
+:where(.tt-console__card > .tt-console__subheading:first-child) { margin-top: 0; }
+:where(.tt-console__lead) { margin: var(--tt-space-2) 0; font-size: var(--tt-font-size-lg); }
+:where(.tt-console__link) { color: var(--tt-accent); overflow-wrap: anywhere; }
+:where(.tt-console__text) { margin: var(--tt-space-2) 0; }
+:where(.tt-console__muted) { color: var(--tt-muted); }
+:where(.tt-console__small) { font-size: var(--tt-font-size-sm); }
+:where(.tt-console__error) { color: var(--tt-bad); }
+:where(.tt-console__bar) { display: flex; flex-wrap: wrap; gap: var(--tt-space-3); align-items: center; margin-bottom: var(--tt-space-3); }
+:where(.tt-console__empty) {
+  border: var(--tt-border-width) dashed var(--tt-border); border-radius: var(--tt-radius);
+  padding: var(--tt-space-5); text-align: center; color: var(--tt-muted);
+}
+:where(.tt-console__grid) { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--tt-space-4); }
+:where(.tt-console__bullets) { margin: var(--tt-space-2) 0; padding-left: var(--tt-space-5); }
+:where(.tt-console__keybox) { max-width: 26rem; margin: var(--tt-space-5) auto; }
+
+/* ---- stage strip (To do | Reported -> Suggested fixes -> Filed | Closed) and chips ---- */
+:where(.tt-console__stages) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tt-space-2); margin: 0 0 var(--tt-space-2); }
+:where(.tt-console__stage) {
+  display: inline-flex; align-items: baseline; gap: var(--tt-space-2); margin: 0; font: inherit; color: inherit; cursor: pointer;
+  background: var(--tt-surface); border: var(--tt-border-width) solid var(--tt-border); border-radius: var(--tt-radius-pill);
+  padding: var(--tt-space-2) var(--tt-space-4);
+}
+:where(.tt-console__stage:hover) { background: var(--tt-hover-bg); }
+:where(.tt-console__stage--current) { background: var(--tt-selected-bg); border-color: var(--tt-accent); font-weight: var(--tt-weight-strong); }
+:where(.tt-console__stage-count) { color: var(--tt-muted); font-weight: normal; font-variant-numeric: tabular-nums; }
+:where(.tt-console__stage-arrow) { display: none; color: var(--tt-muted); }
+:where(.tt-console__stage-sep) { display: none; align-self: stretch; width: var(--tt-border-width); margin: 0 var(--tt-space-2); background: var(--tt-border); }
+@media (min-width: 40rem) {
+  :where(.tt-console__stage-arrow) { display: inline; }
+  :where(.tt-console__stage-sep) { display: block; }
+}
+:where(.tt-console__chips) { display: flex; flex-wrap: wrap; gap: var(--tt-space-2); margin: var(--tt-space-3) 0; }
+:where(.tt-console__chip) {
+  margin: 0; font: inherit; font-size: var(--tt-font-size-sm); color: inherit; cursor: pointer;
+  background: var(--tt-chip-bg); border: var(--tt-border-width) solid transparent; border-radius: var(--tt-radius-pill); padding: 0 var(--tt-space-3);
+}
+:where(.tt-console__chip--current) { background: var(--tt-selected-bg); border-color: var(--tt-accent); }
+
+/* ---- list rows: stacked on phones, one line from 40rem ---- */
+:where(.tt-console__list) { display: flex; flex-direction: column; gap: var(--tt-space-1); }
+:where(.tt-console__row) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--tt-space-3); align-items: center;
+  width: 100%; margin: 0; padding: var(--tt-space-2) var(--tt-space-3); text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: var(--tt-surface); border: var(--tt-border-width) solid var(--tt-border); border-radius: var(--tt-radius);
+}
+:where(.tt-console__row:hover) { background: var(--tt-hover-bg); }
+:where(.tt-console__row--selected) { border-color: var(--tt-accent); background: var(--tt-selected-bg); }
+:where(.tt-console__row-kind) { grid-column: 1 / 3; font-size: var(--tt-font-size-sm); text-transform: uppercase; letter-spacing: 0.04em; color: var(--tt-muted); }
+:where(.tt-console__row-title) { font-weight: var(--tt-weight-strong); overflow-wrap: anywhere; }
+:where(.tt-console__row-badges) { display: inline-flex; gap: var(--tt-space-2); align-items: center; }
+/* A problem's title in a list: error, method and route, lined up from row to row. */
+:where(.tt-console__problem) { display: grid; grid-template-columns: 13rem 3.5rem minmax(0, 1fr); gap: var(--tt-space-3); align-items: baseline; }
+:where(.tt-console__problem-route) { font-family: var(--tt-font-family-mono); font-weight: normal; overflow: hidden; text-overflow: ellipsis; }
+:where(.tt-console__problem-route--none) { font-family: inherit; font-style: italic; color: var(--tt-muted); }
+:where(.tt-console__problem-method) { font-weight: normal; color: var(--tt-muted); }
+:where(.tt-console__row-meta) { grid-column: 1 / 3; color: var(--tt-muted); font-size: var(--tt-font-size-sm); overflow-wrap: anywhere; }
+@media (min-width: 40rem) {
+  :where(.tt-console__row) { grid-template-columns: var(--tt-kind-width) minmax(0, 1fr) auto minmax(0, 14rem); }
+  :where(.tt-console__row-kind) { grid-column: auto; }
+  :where(.tt-console__row-title), :where(.tt-console__row-meta) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.tt-console__row-meta) { grid-column: auto; text-align: right; }
+}
+
+/* ---- badge (its own block) ---- */
+:where(.tt-badge) {
+  display: inline-block; padding: 0 var(--tt-space-3); border-radius: var(--tt-radius-pill);
+  background: var(--tt-chip-bg); color: var(--tt-fg); font-size: var(--tt-font-size-sm); line-height: var(--tt-line-height);
+  white-space: nowrap; cursor: help;
+}
+:where(.tt-badge--high, .tt-badge--bad) { color: var(--tt-bad); }
+:where(.tt-badge--medium, .tt-badge--warn) { color: var(--tt-warn); }
+:where(.tt-badge--ok) { color: var(--tt-ok); }
+
+/* ---- controls ---- */
+:where(.tt-console__button) {
+  font: inherit; line-height: var(--tt-line-height); margin: 0; cursor: pointer;
+  background: var(--tt-button-bg); color: var(--tt-button-fg);
+  border: var(--tt-border-width) solid var(--tt-button-border); border-radius: var(--tt-radius); padding: var(--tt-button-padding);
+}
+:where(.tt-console__button:hover:not(:disabled)) { border-color: var(--tt-accent); }
+:where(.tt-console__button--primary) { background: var(--tt-accent); color: var(--tt-accent-fg); border-color: var(--tt-accent); }
+:where(.tt-console__button:disabled) { opacity: 0.5; cursor: not-allowed; }
+:where(.tt-console__select, .tt-console__input, .tt-console__textarea) {
+  font: inherit; line-height: var(--tt-line-height); margin: 0; max-width: 100%;
+  background: var(--tt-input-bg); color: var(--tt-input-fg);
+  border: var(--tt-border-width) solid var(--tt-input-border); border-radius: var(--tt-radius); padding: var(--tt-input-padding);
+}
+:where(.tt-console__input, .tt-console__textarea) { width: 100%; }
+:where(.tt-console__textarea) { resize: vertical; font-family: var(--tt-font-family-mono); font-size: var(--tt-font-size-sm); }
+:where(.tt-console__field) { display: block; margin: var(--tt-space-3) 0; }
+:where(.tt-console__field-label) { display: block; color: var(--tt-muted); font-size: var(--tt-font-size-sm); margin-bottom: var(--tt-space-1); }
+:where(.tt-console__actions) { display: flex; flex-wrap: wrap; gap: var(--tt-space-2); margin: var(--tt-space-3) 0; }
+
+/* ---- detail panel ---- */
+:where(.tt-console__panel) {
+  position: fixed; inset: var(--tt-panel-top) 0 0 auto; width: min(var(--tt-panel-width), 100%); z-index: var(--tt-z-panel);
+  overflow: auto; padding: var(--tt-space-4) var(--tt-space-5) var(--tt-space-5);
+  background: var(--tt-surface-raised); color: var(--tt-fg);
+  border-left: var(--tt-border-width) solid var(--tt-border); box-shadow: var(--tt-shadow);
+}
+:where(.tt-console__panel-head) { display: flex; gap: var(--tt-space-3); align-items: flex-start; justify-content: space-between; margin-bottom: var(--tt-space-3); }
+:where(.tt-console__panel-head .tt-console__heading) { overflow-wrap: anywhere; margin: 0; }
+:where(.tt-console__kv) { display: grid; grid-template-columns: 1fr; gap: var(--tt-space-1) var(--tt-space-4); margin: var(--tt-space-2) 0; }
+:where(.tt-console__kv-term) { color: var(--tt-muted); margin-top: var(--tt-space-2); }
+:where(.tt-console__kv-def) { margin: 0; overflow-wrap: anywhere; }
+:where(.tt-console__breakdown) { display: flex; flex-wrap: wrap; gap: 0 var(--tt-space-3); }
+:where(.tt-console__breakdown-item) { font-weight: 600; }
+:where(.tt-console__breakdown-item--zero) { color: var(--tt-muted); font-weight: normal; }
+@media (min-width: 40rem) {
+  :where(.tt-console__kv) { grid-template-columns: max-content 1fr; }
+  :where(.tt-console__kv-term) { margin-top: 0; }
+}
+:where(.tt-console__pre) {
+  white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--tt-space-2) 0; padding: var(--tt-space-3);
+  font-family: var(--tt-font-family-mono); font-size: var(--tt-font-size-sm);
+  background: var(--tt-chip-bg); border: var(--tt-border-width) solid var(--tt-border); border-radius: var(--tt-radius);
+}
+:where(.tt-console__note) { margin: var(--tt-space-3) 0; padding: var(--tt-space-2) var(--tt-space-3); border-left: 3px solid var(--tt-warn); background: var(--tt-chip-bg); }
+:where(.tt-console__note--bad) { border-left-color: var(--tt-bad); }
+
+/* ---- history (in the detail panel) ---- */
+:where(.tt-console__history) { list-style: none; margin: var(--tt-space-2) 0; padding: 0 0 0 var(--tt-space-4); border-left: 2px solid var(--tt-border); }
+:where(.tt-console__history-item) { margin: var(--tt-space-2) 0; overflow-wrap: anywhere; }
+:where(.tt-console__history-date) { display: inline-block; min-width: 7.5em; margin-right: var(--tt-space-3); color: var(--tt-muted); font-size: var(--tt-font-size-sm); font-variant-numeric: tabular-nums; }
+
+/* ---- dialog over the page ---- */
+:where(.tt-console__modal) {
+  width: min(32rem, calc(100% - 2 * var(--tt-space-4))); padding: var(--tt-space-4) var(--tt-space-5) var(--tt-space-5);
+  background: var(--tt-surface-raised); color: var(--tt-fg);
+  border: var(--tt-border-width) solid var(--tt-border); border-radius: var(--tt-radius); box-shadow: var(--tt-shadow);
+}
+.tt-console__modal::backdrop { background: rgb(0 0 0 / 0.4); }
+
+/* ---- tables and meters ---- */
+:where(.tt-console__table) { border-collapse: collapse; width: 100%; }
+:where(.tt-console__cell) { text-align: left; padding: var(--tt-space-2) var(--tt-space-3); border-bottom: var(--tt-border-width) solid var(--tt-border); }
+:where(.tt-console__cell--head) { color: var(--tt-muted); font-weight: normal; font-size: var(--tt-font-size-sm); }
+:where(.tt-console__cell--num) { text-align: right; font-variant-numeric: tabular-nums; }
+/* A problem's examples: one row per event, then a muted line with the rest of what was stored. */
+:where(.tt-console__examples-wrap) { overflow-x: auto; margin: var(--tt-space-2) 0; }
+:where(.tt-console__examples) { border-collapse: collapse; width: 100%; font-size: var(--tt-font-size-sm); }
+:where(.tt-console__examples .tt-console__cell) { padding: var(--tt-space-1) var(--tt-space-2); white-space: nowrap; vertical-align: top; }
+:where(.tt-console__examples tr:has(+ .tt-console__example-more) .tt-console__cell) { border-bottom: 0; }
+:where(.tt-console__example-more td) { padding: 0 var(--tt-space-2) var(--tt-space-2); color: var(--tt-muted); border-bottom: var(--tt-border-width) solid var(--tt-border); }
+:where(.tt-console__example-fact) { display: inline-block; margin-right: var(--tt-space-3); overflow-wrap: anywhere; }
+:where(.tt-console__mono) { font-family: var(--tt-font-family-mono); }
+:where(.tt-console__meter) {
+  appearance: none; display: block; width: 100%; min-width: 3rem; height: 0.4rem; border: 0; border-radius: var(--tt-radius);
+  background: var(--tt-chip-bg); color: var(--tt-accent);
+}
+:where(.tt-console__meter)::-webkit-progress-bar { background: var(--tt-chip-bg); border-radius: var(--tt-radius); }
+:where(.tt-console__meter)::-webkit-progress-value { background: var(--tt-accent); border-radius: var(--tt-radius); }
+:where(.tt-console__meter)::-moz-progress-bar { background: var(--tt-accent); border-radius: var(--tt-radius); }
+
+/* ---- requests over time: stacked bars in inline SVG, a tooltip, a legend ---- */
+:where(.tt-console__chart) { position: relative; width: 100%; margin: var(--tt-space-3) 0 var(--tt-space-2); }
+:where(.tt-console__chart-svg) { display: block; overflow: visible; font-size: var(--tt-font-size-sm); }
+:where(.tt-console__chart-svg:focus-visible) { outline-offset: 4px; }
+:where(.tt-console__chart-grid) { stroke: var(--tt-border); stroke-width: 1; shape-rendering: crispEdges; }
+:where(.tt-console__chart-base) { stroke: color-mix(in srgb, currentColor 35%, transparent); stroke-width: 1; shape-rendering: crispEdges; }
+:where(.tt-console__chart-tick) { fill: var(--tt-muted); font-variant-numeric: tabular-nums; }
+:where(.tt-console__chart-band) { fill: transparent; }
+:where(.tt-console__chart-bucket--active .tt-console__chart-band) { fill: var(--tt-hover-bg); }
+:where(.tt-console__chart-seg) { fill: var(--tt-c); }
+:where(.tt-console__series--0) { --tt-c: var(--tt-series-other); }
+:where(.tt-console__series--1) { --tt-c: var(--tt-series-1); }
+:where(.tt-console__series--2) { --tt-c: var(--tt-series-2); }
+:where(.tt-console__series--3) { --tt-c: var(--tt-series-3); }
+:where(.tt-console__series--4) { --tt-c: var(--tt-series-4); }
+:where(.tt-console__series--5) { --tt-c: var(--tt-series-5); }
+:where(.tt-console__series--6) { --tt-c: var(--tt-series-6); }
+:where(.tt-console__series--7) { --tt-c: var(--tt-series-7); }
+:where(.tt-console__series--8) { --tt-c: var(--tt-series-8); }
+:where(.tt-console__chart-tip) {
+  position: absolute; top: 0; z-index: 1; min-width: 10rem; max-width: 20rem; pointer-events: none;
+  padding: var(--tt-space-2) var(--tt-space-3); font-size: var(--tt-font-size-sm);
+  background: var(--tt-surface-raised); color: var(--tt-fg);
+  border: var(--tt-border-width) solid var(--tt-border); border-radius: var(--tt-radius); box-shadow: var(--tt-shadow);
+}
+:where(.tt-console__chart-tip[hidden]) { display: none; }
+:where(.tt-console__chart-tip-head) { margin-bottom: var(--tt-space-2); font-weight: var(--tt-weight-strong); }
+:where(.tt-console__chart-tip-row) { display: flex; align-items: center; gap: var(--tt-space-2); overflow-wrap: anywhere; }
+:where(.tt-console__chart-tip-foot) { margin-top: var(--tt-space-2); padding-top: var(--tt-space-2); border-top: var(--tt-border-width) solid var(--tt-border); }
+:where(.tt-console__chart-key) { flex: none; width: 0.75rem; height: 2px; border-radius: 1px; background: var(--tt-c); }
+:where(.tt-console__legend) {
+  display: flex; flex-wrap: wrap; gap: var(--tt-space-1) var(--tt-space-4); margin: var(--tt-space-2) 0; padding: 0;
+  list-style: none; font-size: var(--tt-font-size-sm); overflow-wrap: anywhere;
+}
+:where(.tt-console__swatch) {
+  display: inline-block; width: 0.625rem; height: 0.625rem; margin-right: var(--tt-space-2); border-radius: 2px;
+  background: var(--tt-c); vertical-align: -0.05em;
+}
+:where(.tt-console__check) { display: inline-flex; gap: var(--tt-space-2); align-items: center; cursor: pointer; }
+:where(.tt-console__details) { margin-top: var(--tt-space-2); }
+:where(.tt-console__details > summary) { cursor: pointer; }
+:where(.tt-console__table-wrap) { overflow-x: auto; max-height: 24rem; overflow-y: auto; }
+
+/* ---- toast ---- */
+:where(.tt-console__toast) {
+  position: fixed; left: 50%; bottom: var(--tt-space-5); transform: translateX(-50%); z-index: var(--tt-z-toast); max-width: 90vw;
+  padding: var(--tt-space-3) var(--tt-space-4); border-radius: var(--tt-radius);
+  background: var(--tt-toast-bg); color: var(--tt-toast-fg); opacity: 0; pointer-events: none; transition: opacity 0.2s;
+}
+:where(.tt-console__toast--show) { opacity: 1; }
+:where(.tt-console__toast--error) { background: var(--tt-bad); color: var(--tt-accent-fg); }
+
+/* [hidden] must stay last: every rule above has zero specificity too, so order decides */
+:where(.tt-console [hidden]) { display: none; }

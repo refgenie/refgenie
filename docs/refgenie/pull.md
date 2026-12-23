@@ -58,7 +58,8 @@ refgenie pull -g hg38 --all --skip-large --size-cutoff 1
 ## Other options
 
 - `--init` registers genomes (aliases and metadata) without downloading any asset files. Name them with `-g` or `--genome-digest`: `refgenie pull -g hg38 --init`.
-- `--force` (`-f`) replaces an asset you already have and skips confirmation prompts.
+- `--force` (`-f`) replaces an asset you already have and skips confirmation prompts. The old files stay until the new ones are downloaded and checked, so a failed pull loses nothing.
+- `--to FOLDER` keeps a new asset group on another drive; see [Keep assets on another drive](configuration.md#keep-assets-on-another-drive).
 
 Run `refgenie pull --help` for the full list.
 
@@ -70,6 +71,7 @@ When one asset in a list fails, refgenie logs the error and goes on with the res
 - **Server unreachable**: check your subscriptions with `refgenie config get`, and your network connection.
 - **Asset not found**: run `refgenie listr` to see what the server has.
 - **"Could not pull parent ..."**: the asset needs a parent you do not have, and the parent could not be pulled. The message names the parent and says why its pull failed.
+- **"... is not reachable. Is the drive mounted?"**: the asset group is kept on another drive, and that drive is off.
 - **"Asset class '...' not found"**: the server could not send the asset's class. Add and sync a data channel to get it:
 
     ```console

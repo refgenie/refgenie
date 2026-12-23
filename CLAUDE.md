@@ -9,20 +9,25 @@ Wire models (request bodies, response envelopes, SSE frames) go in a
 `schemas.py`; internal records that never hit the wire stay in the module that
 owns them. SQL is written only in `refgenie/db/` (`db/queries/<entity>.py`):
 services call managers, managers call db functions, and nothing else builds a
-query. `tests/test_layering.py` enforces this, and `docs/design-notes.md`
-explains why. That file is the place to look for, and record, decisions that
-are not obvious from the code.
+query. `docs/design-notes.md` explains why. That file is the place to look
+for, and record, decisions that are not obvious from the code.
 
 ## Testing
 
-The suite is split into four tiers.
+**No meta tests.** Tests check what refgenie does by running it. No tests or
+CI checks that read source code, check imports or layering, check which
+packages are installed, or compare one file's text with another's. Running a
+documented command through the real CLI is fine.
+
+The suite is split into four tiers. Every tier needs the `server` extra, the
+same as CI: run `uv sync --all-packages --extra server` first.
 
 | Tier | Command | Needs |
 |------|---------|-------|
-| `unit` | `pytest` | nothing |
-| `component` | `pytest -m component` | nothing |
-| `e2e` | `pytest -m e2e` | `samtools` on PATH (some tests skip without it; see below) |
-| `integration` | `./tests/scripts/test-integration.sh` | Docker, bulker |
+| `unit` | `pytest` | the `server` extra |
+| `component` | `pytest -m component` | the `server` extra |
+| `e2e` | `pytest -m e2e` | the `server` extra, `samtools` on PATH (some tests skip without it; see below) |
+| `integration` | `./tests/scripts/test-integration.sh` | the `server` extra, Docker, bulker |
 
 No `samtools`? Use bulker to get it and run e2e locally with nothing skipped:
 `bulker exec bulker_manifest.yaml -- python3 -m pytest -m e2e`. CI installs

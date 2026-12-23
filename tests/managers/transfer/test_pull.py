@@ -650,7 +650,6 @@ class TestPullFileMode:
 
     def test_downloads_files_into_nested_dirs(self, refgenie_fs, tmp_path):
         """_pull_file_mode downloads each file from the list, creating subdirs."""
-        from refgenie.managers.transfer.puller import PullTransaction
 
         puller = refgenie_fs.transfer._puller
         client = MagicMock()
@@ -669,7 +668,6 @@ class TestPullFileMode:
             asset_digest="abc123",
             asset_dir=asset_dir,
             bundle_name="test/fasta:default",
-            txn=PullTransaction(puller._alias_manager, puller._genome_manager),
         )
 
         assert client.asset.download_file.call_count == 2
@@ -678,7 +676,6 @@ class TestPullFileMode:
 
     def test_empty_file_list_raises(self, refgenie_fs, tmp_path):
         """_pull_file_mode raises RuntimeError (never downloads) on an empty list."""
-        from refgenie.managers.transfer.puller import PullTransaction
 
         puller = refgenie_fs.transfer._puller
         client = MagicMock()
@@ -690,44 +687,8 @@ class TestPullFileMode:
                 asset_digest="abc123",
                 asset_dir=tmp_path / "test_asset",
                 bundle_name="test/fasta:default",
-                txn=PullTransaction(puller._alias_manager, puller._genome_manager),
             )
         client.asset.download_file.assert_not_called()
-
-    def test_rollback_removes_created_dir_on_failure(self, refgenie_fs, tmp_path):
-        """On a mid-download failure, PullTransaction removes the created directory."""
-        from refgenie.managers.transfer.puller import PullTransaction
-
-        puller = refgenie_fs.transfer._puller
-        client = MagicMock()
-        client.asset.files.return_value = ["file1.txt", "file2.txt"]
-
-        call_count = [0]
-
-        def mock_download(asset_digest, file_path, output_path):
-            call_count[0] += 1
-            if call_count[0] == 1:
-                output_path.parent.mkdir(parents=True, exist_ok=True)
-                output_path.write_text("content")
-                return output_path
-            raise ConnectionError("Download failed")
-
-        client.asset.download_file.side_effect = mock_download
-
-        asset_dir = tmp_path / "rollback_test"
-        txn = PullTransaction(puller._alias_manager, puller._genome_manager)
-        with pytest.raises(ConnectionError):
-            with txn:
-                puller._pull_file_mode(
-                    client=client,
-                    asset_digest="abc123",
-                    asset_dir=asset_dir,
-                    bundle_name="test/fasta:default",
-                    txn=txn,
-                )
-
-        assert asset_dir in txn._created_dirs  # tracked for rollback
-        assert not asset_dir.exists()  # and actually removed
 
 
 class TestFinalizePulledAsset:
@@ -1107,8 +1068,6 @@ class TestArchiveVerification:
         verify, rather than comparing against the asset's identity digest."""
         import logging
 
-        from refgenie.managers.transfer.puller import PullTransaction
-
         client = MagicMock()
 
         def fake_download(operation_id, output_path, url_format_params, name):
@@ -1124,12 +1083,10 @@ class TestArchiveVerification:
                     client=client,
                     staged_asset_metadata=staged,
                     asset_digest="asset-identity-digest",
-                    genome_digest="g1",
                     asset_group_name="fasta",
                     asset_name="default",
                     asset_dir=tmp_path / "data" / "g1" / "fasta" / "asset-identity-digest",
                     bundle_name="g1/fasta:default",
-                    txn=PullTransaction(mock_puller._alias_manager, mock_puller._genome_manager),
                     options=PullOptions(force_large=True),
                 )
 
@@ -1140,7 +1097,6 @@ class TestPullSigintHandling:
     """The SIGINT handler installed around the archive download is restored afterwards."""
 
     def _run(self, mock_puller, tmp_path, *, download_side_effect=None):
-        from refgenie.managers.transfer.puller import PullTransaction
 
         client = MagicMock()
         if download_side_effect is not None:
@@ -1159,12 +1115,10 @@ class TestPullSigintHandling:
                 client=client,
                 staged_asset_metadata=staged,
                 asset_digest="asset-digest",
-                genome_digest="g1",
                 asset_group_name="fasta",
                 asset_name="default",
                 asset_dir=tmp_path / "data" / "g1" / "fasta" / "asset-digest",
                 bundle_name="g1/fasta:default",
-                txn=PullTransaction(mock_puller._alias_manager, mock_puller._genome_manager),
                 options=PullOptions(force_large=True),
             )
 
@@ -1389,6 +1343,7 @@ class TestOverwriteConfirmation:
         asset_dir.mkdir(parents=True)
         existing_row = MagicMock()
         existing_row.path = str(asset_dir)
+        existing_row.external = False
         mock_puller._asset.get_by_digest.return_value = existing_row
         return mock_puller
 

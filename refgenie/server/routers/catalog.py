@@ -1,7 +1,7 @@
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from refgenie.core import Refgenie
 from refgenie.db.tables import (
@@ -21,6 +21,7 @@ from refgenie.exceptions import (
 from refgenie.models import GenomeAlias, display_alias
 from refgenie.server.dependencies import DbId, get_refgenie
 from refgenie.server.errors import ErrorCode
+from refgenie.server import telltale_hooks
 from refgenie.server.pagination import PageParams, PageResponse, get_page_params, respond
 from refgenie.server.routers import helpers
 from refgenie.server.schemas import (
@@ -45,6 +46,26 @@ def _taxon_uri(taxon_id: int | None) -> str | None:
 
 def _asset_response(asset) -> AssetResponse:
     return AssetResponse.model_validate(asset, from_attributes=True)
+
+
+def _asset_response_for(request: Request, rgc: Refgenie):
+    """``_asset_response``, plus ``files_present`` in the local dash.
+
+    Only the dash over a local-mode refgenie checks the disk; a server's asset
+    rows have no local files on purpose, so it leaves ``files_present`` null.
+    Null also for an external asset (a dead mount would hang the page), and for
+    one whose drive is off: its files are not gone.
+    """
+    if not (request.app.state.capabilities.get("local_files") and rgc.asset.checks_local_files):
+        return _asset_response
+
+    def respond_with_files(asset) -> AssetResponse:
+        response = _asset_response(asset)
+        if not asset.external and rgc.asset.storage.is_online(asset.asset_group):
+            response.files_present = rgc.asset.content_present(asset)
+        return response
+
+    return respond_with_files
 
 
 router = APIRouter()
@@ -95,6 +116,13 @@ def list_genomes(
             offset=paging.offset,
             limit=paging.page_size,
         )
+    if page.total == 0:
+        if alias:
+            telltale_hooks.dead_end("alias_not_found", entity=("alias", alias))
+        elif search.to_search() is not None:
+            telltale_hooks.dead_end(
+                "search_empty", detail={"query_len": len(search.q or ""), "result_count": 0}
+            )
     return respond(page, paging, GenomeResponse.of)
 
 
@@ -146,6 +174,7 @@ def get_genome(digest: str, rgc: Refgenie = Depends(get_refgenie)):
     except UnservedStoreError as e:
         raise _no_collection(e, digest) from None
     except MissingGenomeError:
+        telltale_hooks.dead_end("genome_not_found", entity=("genome", digest))
         raise _genome_not_found(digest, rgc) from None
     response = GenomeDetailResponse.model_validate(detail.genome, from_attributes=True)
     response.common_name = detail.common_name
@@ -186,14 +215,15 @@ def compare_genomes(digest: str, other: str, rgc: Refgenie = Depends(get_refgeni
     from refgenie.utils.seqcol import compare_level2, summarize_comparison
 
     try:
+        genomes = [rgc.genome.get(d) for d in (digest, other)]
         # The loaded stores, never a genome's remote_url.
-        side_a, side_b = rgc.genome.compare_sides(digest, other, remote=False)
+        side_a, side_b = (rgc.genome.compare_side(g, remote=False) for g in genomes)
     except (MissingGenomeError, ValueError) as e:  # ValueError: no level 2 in the store
         raise _no_collection(e, f"{digest} or {other}") from None
     result = compare_level2(side_a, side_b, digest, other)
     aliases = rgc.alias.get_for_genomes([digest, other])
     label_a, label_b = (
-        display_alias(aliases.get(d, []), rgc.genome.get(d).synonyms) or d for d in (digest, other)
+        display_alias(aliases.get(d, []), g.synonyms) or d for d, g in zip((digest, other), genomes)
     )
     summary, name_map = summarize_comparison(side_a, side_b, result, label_a, label_b)
     return {**result, "summary": summary, "name_map": name_map}
@@ -242,15 +272,17 @@ def get_asset_group(id: DbId, rgc: Refgenie = Depends(get_refgenie)):
 
 
 @router.get("/assets/{digest}", response_model=AssetResponse)
-def get_asset(digest: str, rgc: Refgenie = Depends(get_refgenie)):
+def get_asset(digest: str, request: Request, rgc: Refgenie = Depends(get_refgenie)):
     try:
-        return _asset_response(rgc.asset.get_by_digest(digest))
+        return _asset_response_for(request, rgc)(rgc.asset.get_by_digest(digest))
     except MissingAssetError:
+        telltale_hooks.dead_end("asset_not_found", entity=("asset", digest))
         raise HTTPException(status_code=404, detail=f"Asset {digest} not found") from None
 
 
 @router.get("/assets", response_model=PageResponse[AssetResponse])
 def list_assets(
+    request: Request,
     name: str | None = Query(None, description="The tag name"),
     asset_group_name: str | None = Query(None, description="The asset group name"),
     genome_digest: str | None = Query(None, description="The genome id"),
@@ -264,6 +296,9 @@ def list_assets(
 ):
     """
     List assets, by genome digest, asset group name and digest.
+
+    In the local dash, each asset's ``files_present`` says whether its folder
+    is still on disk (one check per asset on the page).
 
     Exact-match filters:
     - name: Filter by exact asset name (any of the asset's names)
@@ -285,7 +320,7 @@ def list_assets(
             offset=paging.offset,
             limit=paging.page_size,
         )
-    return respond(page, paging, _asset_response)
+    return respond(page, paging, _asset_response_for(request, rgc))
 
 
 @router.get("/assets/{asset_digest}/files")
@@ -494,6 +529,7 @@ def get_alias(name: str, rgc: Refgenie = Depends(get_refgenie)):
     try:
         digest = rgc.alias.resolve(GenomeAlias(name))
     except MissingAliasError:
+        telltale_hooks.dead_end("alias_not_found", entity=("alias", name))
         raise HTTPException(status_code=404, detail=f"Alias '{name}' not found")
 
     try:

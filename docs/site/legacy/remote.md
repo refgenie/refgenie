@@ -65,7 +65,7 @@ s3://awspds.refgenie.databio.org/rg.databio.org/2230c535660fb4774114bfa966a62f82
 ```
 
 The path returned to `stdout` is the final line above, `s3://...`, which specifies a direct path to an uncompressed fasta file on the server. Notice we used
-`-r`/`--remote-class`, which here specifies the data provider link to be used in the output. Please refer to the refgenieserver instance API endpoint that lists available options, for example: [http://rg.databio.org/remotes/dict](http://rg.databio.org/remotes/dict). For example. you could use `-r http` to get an HTTP link to the file, or `-r s3` to get an S3 URI.
+`-r`/`--remote-class`, which here specifies the data provider link to be used in the output. Please refer to the refgenieserver instance API endpoint that lists available options, for example: [http://refgenomes.databio.org/remotes/dict](http://refgenomes.databio.org/remotes/dict). For example. you could use `-r http` to get an HTTP link to the file, or `-r s3` to get an S3 URI.
 
 ### Replace asset registry paths with remote asset paths using `refgenie populater`
 

@@ -29,6 +29,7 @@ from refgenie.utils.search import Search
 from refgenie.utils.staging import staged_archive_path
 from refgenie.utils.tables import build_table
 from refgenie.utils.tarball import (
+    find_outside_link,
     get_external_symlinks,
     read_asset_dir_contents,
     read_build_commands,
@@ -78,6 +79,10 @@ class StageManager(ResourceManager):
 
         Returns:
             The asset's StagedAsset records (0, 1, or 2 items).
+
+        Raises:
+            ValueError: The asset is linked to files outside the genome folder,
+                which refgenie does not control and an archive would leave out.
         """
         logger.info(f"Staging asset: {asset}")
 
@@ -95,6 +100,11 @@ class StageManager(ResourceManager):
         # Existing records are kept; each mode's helper repairs what is stale
         existing = self._get_existing_staged(asset.digest)
         input_dir = genome_folder / asset.path
+        if link := find_outside_link(input_dir, genome_folder):
+            raise ValueError(
+                f"Can't stage '{asset}': {link} links to files outside the genome folder. "
+                f"Staging needs an asset whose files refgenie holds."
+            )
         build_commands = read_build_commands(build_dir) if build_dir else []
 
         results = list(existing)

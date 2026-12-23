@@ -158,14 +158,12 @@ def _json_404(full_path: str):
     return error_response(404, ErrorCode.NOT_FOUND, f"Not Found: /{full_path}")
 
 
-def mount_spa(app: FastAPI, dist: "Path | None", shell: bool = True) -> None:
+def mount_spa(app: FastAPI, dist: "Path | None", shell: bool = True, root_path: str = "") -> None:
     """Register the SPA catch-all on ``app``. Must be last: it matches every path.
 
     With ``shell=False`` (a public server) ``/`` is a short landing page, other
     page paths 404, and only static bundle files such as ``SKILL.md`` are served.
     """
-    root_path = app.root_path or ""
-
     index_html: str | None = None
     if dist is not None:
         try:
@@ -203,7 +201,12 @@ def mount_spa(app: FastAPI, dist: "Path | None", shell: bool = True) -> None:
                 )
 
         if not shell:
-            return HTMLResponse(SERVER_LANDING_HTML) if not full_path else _json_404(full_path)
+            if not full_path:
+                return HTMLResponse(SERVER_LANDING_HTML)
+            from refgenie.server import telltale_hooks
+
+            telltale_hooks.guessed_endpoint(full_path)
+            return _json_404(full_path)
 
         # An unmatched API path is a JSON 404, not the HTML shell.
         if _is_api_path("/" + full_path):

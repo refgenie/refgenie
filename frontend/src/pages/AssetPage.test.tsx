@@ -7,7 +7,7 @@ import { AssetPage } from './AssetPage';
 import { server } from '../test/server';
 import { API } from '../test/handlers';
 import { assetsFixture } from '../test/fixtures';
-import { renderWithProviders, serverConfig } from '../test/renderWithProviders';
+import { localConfig, renderWithProviders, serverConfig } from '../test/renderWithProviders';
 import type { UiConfig } from '../types/ui';
 
 const DIGEST = '1111111111111111111111111111111111111111111111111111111111111111';
@@ -77,6 +77,31 @@ describe('AssetPage', () => {
     );
     await waitFor(() => expect(saved).toEqual(['hg38.chrom.sizes']));
     click.mockRestore();
+  });
+
+  it('flags an asset whose folder is gone from disk', async () => {
+    server.use(
+      http.get(`${API}/assets/:digest`, () =>
+        HttpResponse.json({ ...assetsFixture.results[0], files_present: false }),
+      ),
+    );
+    renderAsset({
+      ...localConfig,
+      capabilities: { ...localConfig.capabilities, local_files: true },
+    });
+    expect(await screen.findByText('files missing')).toBeInTheDocument();
+    expect(screen.getByText(/no files to list/)).toBeInTheDocument();
+  });
+
+  it('shows no files-missing badge when the files are there', async () => {
+    server.use(
+      http.get(`${API}/assets/:digest`, () =>
+        HttpResponse.json({ ...assetsFixture.results[0], files_present: true }),
+      ),
+    );
+    renderAsset();
+    expect(await screen.findByRole('heading', { name: 'fasta:default', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByText('files missing')).not.toBeInTheDocument();
   });
 
   it('renders ErrorState on a 500', async () => {

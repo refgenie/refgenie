@@ -27,6 +27,7 @@ from pathlib import Path
 from refgenie.db import publish
 from refgenie.db.tables import RemoteType, Store, StoreType
 from refgenie.models import GenomeAlias
+from refgenie.utils.folder_mark import new_setup_id
 
 logger = logging.getLogger(__name__)
 
@@ -209,11 +210,15 @@ def export_publish_catalog(
 
     for a in rows["asset"]:
         a["path"] = None  # build-node-local; meaningless (and ugly) in public
+        a["external_path"] = None
+    for g in rows["assetgroup"]:
+        g["storage_folder"] = None  # build-node-local too
 
     config_rows = sorted(rows["configuration"], key=lambda c: c["id"])
     config_rows = config_rows[-1:]  # newest only; its stage folder is the strip-prefix
     for c in config_rows:
         c["plugin_settings"] = {}  # build-node-local (paths); never published
+        c["setup_id"] = new_setup_id()  # the server is another setup
 
     staged = [s for s in rows["stagedasset"] if (s["asset_digest"], s["mode"]) in pushed_pairs]
     for s in staged:

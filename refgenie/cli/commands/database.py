@@ -28,6 +28,11 @@ class InitModel(BaseModel):
         description="Subscribe a new configuration to the default server "
         "(https://api.refgenie.org). Use --no-default-server to start with no subscriptions.",
     )
+    take_over: bool = Field(
+        default=False,
+        description="Claim a genome folder that another refgenie setup marked as its own. "
+        "Use it only when that setup's database is gone for good.",
+    )
 
 
 class PurgeModel(BaseModel):
@@ -49,6 +54,7 @@ def handle_init(cmd, refgenie) -> None:
         config_version=cmd.config_version or CURRENT_CONFIG_VERSION,
         # The flag only opts out; otherwise REFGENIE_SUBSCRIBE_DEFAULT_SERVER decides.
         subscribe_default_server=None if cmd.default_server else False,
+        take_over=cmd.take_over,
     )
     if not ok:
         return

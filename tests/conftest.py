@@ -61,6 +61,11 @@ else:
 os.environ["REFGENIE_SUBSCRIBE_DEFAULT_SERVER"] = "false"
 
 from refgenie import Refgenie  # noqa: E402  (must follow the home redirect above)
+from refgenie.logger import configure_logging  # noqa: E402
+
+# Run under the logging the refgenie and dash commands set up; importing
+# refgenie does not. The dash job log and the CLI output tests read it.
+configure_logging()
 
 from tests.support.factories import (
     TESTS_DATA_DIR,
@@ -181,6 +186,28 @@ def _isolated_default_genome_folder(tmp_path, monkeypatch):
 def engine():
     """Function-scoped in-memory SQLite engine."""
     return make_engine()
+
+
+@pytest.fixture
+def postgres_config_without_driver(tmp_path, monkeypatch):
+    """The configured database is PostgreSQL, and psycopg is not installed.
+
+    That is a plain install (no ``postgres`` extra) pointed at a shared
+    PostgreSQL catalog. Returns the config file's path.
+    """
+    from refgenie.config import config
+    from refgenie.db import engine as db_engine
+
+    path = tmp_path / "refgenie_db_config.yaml"
+    path.write_text(
+        "type: postgresql\nname: refgenie\nuser: u\npassword: p\nhost: localhost\nport: 5432\n"
+    )
+    monkeypatch.setattr(config, "database_config_path", path)
+    find_spec = db_engine.find_spec
+    monkeypatch.setattr(
+        db_engine, "find_spec", lambda name: None if name == "psycopg" else find_spec(name)
+    )
+    return path
 
 
 @pytest.fixture(scope="session")
@@ -347,6 +374,17 @@ def server_client_world(engine, tmp_path, fixtures_path):
     # (which pass force_server_urls explicitly) need no separate fixture.
     with serve_refgenie(client_rg, server_rg, MOCK_SERVER_URL, MOCK_MIRROR_URL):
         yield client_rg, server_rg, MOCK_SERVER_URL
+
+
+@pytest.fixture
+def other_drive(tmp_path):
+    """An empty folder on another file system, or if there is none, on the same one."""
+    import tempfile
+
+    memory = Path("/dev/shm")
+    parent = memory if os.access(memory, os.W_OK) else tmp_path
+    with tempfile.TemporaryDirectory(dir=parent, prefix="refgenie-test-") as folder:
+        yield Path(folder)
 
 
 @pytest.fixture

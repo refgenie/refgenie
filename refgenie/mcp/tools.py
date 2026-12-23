@@ -10,6 +10,7 @@ transports.
 import difflib
 import functools
 import inspect
+import time
 from urllib.parse import quote
 
 try:
@@ -48,6 +49,7 @@ from refgenie.mcp.schemas import (
     SpeciesNames,
 )
 from refgenie.models import GenomeAlias, GenomeDigest, Page, display_alias
+from refgenie.server import telltale_hooks
 from refgenie.utils.search import Search
 from refgenie.utils.seqcol import compare_level2, summarize_comparison
 
@@ -64,7 +66,7 @@ Which tool for which job:
 search_genomes matches every name of a species, so other common names work: brown rat finds Rattus norvegicus even where its common name is listed as Norway rat.
 taxon_id= filters genomes by NCBI taxon id (9606 is human).
 List tools return 20 rows per page (page_size up to 100); pass pagination.next_page_token back as token for the next page.
-Every tool is read-only.
+Every tool is read-only, except send_feedback where it is offered.
 """
 
 #: Each tool's parameter names, to refuse arguments a tool does not take.
@@ -89,17 +91,66 @@ def _unknown_arguments(tool: str, unknown: list[str], params: tuple[str, ...]) -
 
 
 class _RefgenieMCP(MCPServer):
-    """An MCPServer that refuses arguments a tool does not take.
+    """An MCPServer that refuses arguments a tool does not take, and times each call.
 
     mcp drops unknown arguments without a word, so list_assets(genome="hg38")
-    would return every asset.
+    would return every asset. Each call is counted in telltale (server mode,
+    when it is on), with a short code when it failed.
     """
 
     async def call_tool(self, name, arguments, context=None):
+        client_info = telltale_hooks.mcp_client_info(context)
+        token = telltale_hooks.current_mcp_client.set(client_info)
+        started = time.perf_counter()
         params = _PARAMS.get(name)
-        if params is not None and (unknown := sorted(set(arguments) - set(params))):
-            raise ToolError(_unknown_arguments(name, unknown, params))
-        return await super().call_tool(name, arguments, context)
+        code = None
+        try:
+            if params is not None and (unknown := sorted(set(arguments) - set(params))):
+                code = "bad_arguments"
+                raise ToolError(_unknown_arguments(name, unknown, params))
+            result = await super().call_tool(name, arguments, context)
+        except Exception as e:
+            code = code or ("unknown_tool" if params is None else _failure_code(e))
+            raise
+        finally:
+            telltale_hooks.current_mcp_client.reset(token)
+            ms = int((time.perf_counter() - started) * 1000)
+            telltale_hooks.mcp_call(name, code is None, code, ms, client_info)
+        return result
+
+
+class RegionTooLong(ValueError):
+    """get_sequence was asked for more than ``MAX_SEQUENCE_REGION`` bases."""
+
+
+#: What a failed tool call is called in usage records, by the error behind it.
+_FAILURE_CODES: tuple[tuple[type[BaseException], str], ...] = (
+    (MissingAliasError, "alias_not_found"),
+    (MissingGenomeError, "genome_not_found"),
+    (MissingAssetError, "asset_not_found"),
+    (MissingRecipeError, "recipe_not_found"),
+    (RegionTooLong, "region_too_long"),
+    (ValueError, "bad_arguments"),
+)
+
+
+def _failure_code(error: BaseException) -> str:
+    """A short code for why a tool call failed, for usage records (never the message).
+
+    mcp raises a tool's failure as a ``ToolError`` whose ``__cause__`` chain ends
+    at what the tool raised. A refgenie error or a ``ToolError`` is an expected
+    failure; anything else is a crash, ``exception:<Class>``.
+    """
+    chain = [error]
+    while (cause := chain[-1].__cause__) is not None and cause not in chain:
+        chain.append(cause)
+    for kind, code in _FAILURE_CODES:
+        if any(isinstance(c, kind) for c in chain):
+            return code
+    root = chain[-1]
+    if isinstance(root, (ToolError, RefgenieError)):
+        return "tool_error"
+    return f"exception:{type(root).__name__}"
 
 
 mcp = _RefgenieMCP("refgenie", version=_refgenie_version, instructions=INSTRUCTIONS)
@@ -328,6 +379,9 @@ def search_genomes(
     )
     hint = None
     if page.total == 0:
+        telltale_hooks.mcp_dead_end(
+            "search_genomes", "search_empty", {"query_len": len(query), "result_count": 0}
+        )
         hint = (
             _TAXON_HINT.format(taxon_id=taxon_id)
             if taxon_id
@@ -394,6 +448,7 @@ def list_assets(
     )
     hint = None
     if genome_digest is not None and page.total == 0:
+        telltale_hooks.mcp_dead_end("list_assets", "no_assets", {"result_count": 0})
         hint = _NO_ASSETS_HINT.format(
             label=alias or digest, alias=quote(alias or ""), digest=genome_digest
         )
@@ -567,7 +622,7 @@ def get_sequence(
         digest: Genome digest, 32 characters.
     """
     if end - start > MAX_SEQUENCE_REGION:
-        raise ValueError(
+        raise RegionTooLong(
             f"At most {MAX_SEQUENCE_REGION:,} bases per call; for longer regions run "
             "refgenie getseq or pull the genome's fasta asset."
         )

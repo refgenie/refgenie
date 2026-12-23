@@ -9,19 +9,25 @@ catalog rows, and reads the catalog directly rather than through
 ``AssetManager``.
 """
 
+import os
 import shutil
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from refgenie.db.engine import Engine
 from refgenie.db.queries import asset as queries
+from refgenie.db.tables import Asset
+from refgenie.exceptions import StorageOfflineError
 from refgenie.logger import logger
+from refgenie.managers.asset.storage import link_target, point_link
 from refgenie.managers.base import ResourceManager
 from refgenie.models import GenomeAlias, GenomeDigest
 
 if TYPE_CHECKING:
     from refgenie.managers.alias import AliasManager
     from refgenie.managers.asset.group import AssetGroupManager
+    from refgenie.managers.asset.storage import GroupStorage
 
 
 class AliasTree(ResourceManager):
@@ -34,6 +40,7 @@ class AliasTree(ResourceManager):
         alias_folder: Path,
         alias_manager: "AliasManager",
         groups: "AssetGroupManager",
+        storage: "GroupStorage",
     ):
         """
         Initialize the AliasTree.
@@ -44,12 +51,14 @@ class AliasTree(ResourceManager):
             alias_folder: Path to alias folder.
             alias_manager: The AliasManager, for the aliases of a genome.
             groups: The AssetGroupManager, for a group's default asset.
+            storage: The GroupStorage, to check that content can be read.
         """
         super().__init__(database_engine)
         self._genome_folder = genome_folder
         self._alias_folder = alias_folder
         self._alias_manager = alias_manager
         self._groups = groups
+        self._storage = storage
 
     def _aliases_for(
         self, genome_digest: GenomeDigest, aliases: list[GenomeAlias] | None = None
@@ -70,17 +79,50 @@ class AliasTree(ResourceManager):
             if (aliases is None or alias in aliases)
         ]
 
+    def _restore_external_link(self, asset: Asset) -> None:
+        """Make the link to an external asset's folder again from its row, if it is lost or wrong."""
+        content = self._genome_folder / asset.path
+        group_offline = content.parent.is_symlink() and not os.path.exists(content.parent)
+        if (
+            asset.external
+            and not group_offline
+            and (content.is_symlink() or not os.path.exists(content))
+        ):
+            point_link(content, asset.external_path)
+
+    def require_reachable(self, assets: Iterable[Asset]) -> None:
+        """
+        Check that the content of ``assets`` can be read. Call it before a catalog change.
+
+        A render over a dead link makes an empty tree, and ``seek`` then fails
+        even after the drive is back.
+
+        Raises:
+            StorageOfflineError: An asset's drive or external folder is not reachable.
+        """
+        for asset in assets:
+            group = asset.asset_group
+            self._storage.require_online(group.genome_digest, group.name)
+            self._restore_external_link(asset)
+            content = self._genome_folder / asset.path
+            if content.is_symlink() and not os.path.exists(content):
+                raise StorageOfflineError(
+                    f"external location unavailable: {link_target(content)} "
+                    f"('{asset.registry_path}')"
+                )
+
     def _link(
         self,
         genome_digest: GenomeDigest,
         asset_group_name: str,
         asset_name: str,
-        asset_path: str,
+        asset: Asset,
         aliases: list[GenomeAlias] | None,
     ) -> None:
-        """Render one asset name's view of ``asset_path`` under each selected alias."""
+        """Render one name's view of ``asset`` under each selected alias."""
         from refgenie.utils.symlinks import create_alias_symlinks, get_symlink_paths
 
+        self._restore_external_link(asset)
         alias_names = self._aliases_for(genome_digest, aliases)
         if not alias_names:
             return
@@ -91,7 +133,7 @@ class AliasTree(ResourceManager):
             asset_name=asset_name,
         )
         create_alias_symlinks(
-            src_path=self._genome_folder / asset_path,
+            src_path=self._genome_folder / asset.path,
             target_paths_mapping=target_paths,
             genome_digest=genome_digest,
         )
@@ -133,7 +175,15 @@ class AliasTree(ResourceManager):
             asset = queries.find_by_name(session, genome_digest, asset_group_name, asset_name)
         if asset is None:
             return
-        self._link(genome_digest, asset_group_name, asset_name, asset.path, None)
+        self._link(genome_digest, asset_group_name, asset_name, asset, None)
+
+    def _assets(self, genome_digest: GenomeDigest) -> list[Asset]:
+        with self._database_session as session:
+            return queries.list_all(session, [genome_digest])
+
+    def require_genome_reachable(self, genome_digest: GenomeDigest) -> None:
+        """``require_reachable`` for every asset of a genome, before it gets a new alias."""
+        self.require_reachable(self._assets(genome_digest))
 
     def render_genome(
         self, genome_digest: GenomeDigest, aliases: list[GenomeAlias] | None = None
@@ -144,12 +194,10 @@ class AliasTree(ResourceManager):
         Used when a new alias is attached to an existing genome. Built from the
         ``assetname`` rows, since the data directory is digest-named.
         """
-        with self._database_session as session:
-            assets = queries.list_all(session, [genome_digest])
-        for asset in assets:
+        for asset in self._assets(genome_digest):
             group_name = asset.asset_group.name
             for asset_name in asset.names:
-                self._link(genome_digest, group_name, asset_name.name, asset.path, aliases)
+                self._link(genome_digest, group_name, asset_name.name, asset, aliases)
 
     def build_paths(
         self,

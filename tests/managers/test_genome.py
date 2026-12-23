@@ -737,7 +737,7 @@ class TestAliasSymlinkTree:
             asset_class_name="nested_seek_key",
             asset_group_name="nested_seek_key",
             asset_name="test",
-            rel_dir="data/nested_payload",
+            rel_dir="nested_payload",
             files=["sub/inner/{genome}.idx", "{genome}.toplevel"],
         )
 
@@ -763,7 +763,7 @@ class TestAliasSymlinkTree:
             asset_class_name="metadata_only",
             asset_group_name="metadata_only",
             asset_name="test",
-            rel_dir="data/metadata_payload",
+            rel_dir="metadata_payload",
             files=["{genome}.notes"],
             custom_seek_keys={"software_version": "1.2.3", "build_info": "{}"},
         )
@@ -776,7 +776,7 @@ class TestAliasSymlinkTree:
         alias of the genome."""
         r = refgenie_fs
         digest = genome_digest(r)
-        rel_dir = "data/fasta_payload"
+        rel_dir = "fasta_payload"
         asset_dir = r.genome_folder / rel_dir
         asset_dir.mkdir(parents=True, exist_ok=True)
         for name in (f"{digest}.fa", f"{digest}.fa.fai", f"{digest}.chrom.sizes"):

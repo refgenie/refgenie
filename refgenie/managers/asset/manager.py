@@ -1,18 +1,19 @@
 """
 AssetManager - asset records, listing, removal, rename and local seek.
 
-AssetContentManager, AssetGroupManager, SeekKeyManager, AliasTree and
-AssetLinkManager are composed in as the public attributes ``content``,
-``group``, ``seek_key``, ``tree`` and ``links``.
+AssetContentManager, AssetGroupManager, SeekKeyManager, AliasTree,
+AssetLinkManager and GroupStorage are composed in as the public attributes
+``content``, ``group``, ``seek_key``, ``tree``, ``links`` and ``storage``.
 Building and pulling are not here: ``Refgenie`` owns the builder and the
 puller, and both depend on this manager, never the other way round.
 """
 
+import os
 import shutil
 from collections import defaultdict
 from collections.abc import Iterable
-from pathlib import Path
-from typing import TYPE_CHECKING
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, NamedTuple
 
 from rich.table import Table
 
@@ -27,6 +28,7 @@ from refgenie.managers.asset.content import AssetContentManager
 from refgenie.managers.asset.group import AssetGroupManager
 from refgenie.managers.asset.links import AssetLinkManager
 from refgenie.managers.asset.seek_key import SeekKeyManager
+from refgenie.managers.asset.storage import GroupStorage
 from refgenie.managers.asset.tables import asset_table
 from refgenie.managers.base import ResourceManager
 from refgenie.models import AssetRegistryPathComponents, GenomeAlias, GenomeDigest, Page
@@ -40,6 +42,41 @@ if TYPE_CHECKING:
     from refgenie.managers.genome import GenomeManager
 
 
+class AssetListing(NamedTuple):
+    """What ``AssetManager.list_all`` returns, each keyed by genome digest."""
+
+    assets: dict[str, list[str]]
+    """``group:name`` strings (with seek keys if asked)."""
+    aliases: dict[str, list[str]]
+    """Alias names."""
+    missing: dict[str, set[str]]
+    """Listed asset strings whose content directory is not on disk."""
+    offline: dict[str, set[str]]
+    """Listed asset strings whose files are on a drive that is not reachable now."""
+    external: dict[str, dict[str, str]]
+    """Asset string -> the user's own folder that holds it (``add --link``)."""
+    storage: dict[str, dict[str, str]]
+    """Asset string -> its group's folder on another drive (``move``)."""
+
+    def marks(self) -> dict[str, dict[str, str]]:
+        """Asset string -> what a table says after its name. Nothing for an ordinary asset."""
+        out: dict[str, dict[str, str]] = {}
+        for genome, names in self.assets.items():
+            for name in names:
+                notes = []
+                if name in self.external.get(genome, {}):
+                    notes.append("external")  # only its link is in the group's folder
+                elif folder := self.storage.get(genome, {}).get(name):
+                    notes.append(f"on {folder.removesuffix(f'/data/{genome}/{Path(folder).name}')}")
+                if name in self.offline.get(genome, ()):
+                    notes.append("offline")
+                if name in self.missing.get(genome, ()):
+                    notes.append("missing")
+                if notes:
+                    out.setdefault(genome, {})[name] = ", ".join(notes)
+        return out
+
+
 class AssetManager(ResourceManager):
     """
     Manager for asset records: lookups, listing, removal, rename and local seek.
@@ -47,7 +84,8 @@ class AssetManager(ResourceManager):
     Composed managers are public attributes: ``content`` (the write path: ``add``,
     ``adopt_name``), ``group`` (asset groups and their
     default asset), ``seek_key`` (seek-key lookups), ``tree`` (the per-alias
-    ``alias/`` and ``builds/`` trees on disk) and ``links`` (parent/child links).
+    ``alias/`` and ``builds/`` trees on disk), ``links`` (parent/child links) and
+    ``storage`` (which drive a group's files are on, and the lock on them).
 
     Remote listing and remote seek are ``rgc.servers``; building and pulling
     are ``rgc.build.run`` / ``rgc.transfer.pull``.
@@ -62,6 +100,7 @@ class AssetManager(ResourceManager):
         genome_manager: "GenomeManager",
         asset_class_manager: "AssetClassManager",
         events: EventSink | None = None,
+        checks_local_files: bool = True,
     ):
         """
         Initialize the AssetManager.
@@ -75,16 +114,21 @@ class AssetManager(ResourceManager):
             asset_class_manager: The AssetClassManager, for ``content``.
             events: Where committed asset changes are recorded for plugins.
                 Shared with ``group`` and ``content``.
+            checks_local_files: Whether listings report assets whose files are
+                gone from the genome folder. False in server mode, whose asset
+                rows have no local files on purpose.
         """
         super().__init__(database_engine)
         self._events = events or NULL_EVENTS
+        self._checks_local_files = checks_local_files
         self._genome_folder = genome_folder
         self._alias_folder = alias_folder
         self._alias_manager = alias_manager
         self.group = AssetGroupManager(database_engine, genome_manager, events=self._events)
         self.seek_key = SeekKeyManager(database_engine, self.group)
+        self.storage = GroupStorage(database_engine, genome_folder)
         self.tree = AliasTree(
-            database_engine, genome_folder, alias_folder, alias_manager, self.group
+            database_engine, genome_folder, alias_folder, alias_manager, self.group, self.storage
         )
         self.links = AssetLinkManager(database_engine)
         self.content = AssetContentManager(
@@ -94,6 +138,7 @@ class AssetManager(ResourceManager):
             genome_manager,
             self.group,
             self.tree,
+            self.storage,
             events=self._events,
         )
 
@@ -111,6 +156,33 @@ class AssetManager(ResourceManager):
     def alias_folder(self) -> Path:
         """Get the alias directory."""
         return self._alias_folder
+
+    @property
+    def checks_local_files(self) -> bool:
+        """Whether this node keeps asset files on its own disk (local mode)."""
+        return self._checks_local_files
+
+    def content_dir(self, asset: Asset) -> Path | None:
+        """
+        The asset's content directory, from its recorded path.
+
+        Lexical only: the directory may not exist. A recorded path that is
+        empty, absolute or contains ``..`` is a corrupt row, so None.
+        """
+        recorded = asset.path
+        if not recorded or recorded.startswith("/") or ".." in PurePosixPath(recorded).parts:
+            return None
+        return self._genome_folder / recorded
+
+    def content_present(self, asset: Asset) -> bool:
+        """
+        Whether the asset's content directory is on disk.
+
+        One ``stat`` (following symlinks), not a walk of the asset's files:
+        it catches a deleted asset folder, not a single missing file.
+        """
+        directory = self.content_dir(asset)
+        return directory is not None and os.path.isdir(directory)
 
     # === CRUD Operations ===
 
@@ -214,6 +286,7 @@ class AssetManager(ResourceManager):
         *,
         genome_digest: GenomeDigest,
         keep_asset_group: bool = False,
+        drop_offline: bool = False,
     ) -> str:
         """
         Remove an asset's metadata and files, addressed by name.
@@ -225,6 +298,7 @@ class AssetManager(ResourceManager):
             asset_name: The name of the asset.
             genome_digest: The genome digest.
             keep_asset_group: Whether to keep the asset group if no assets left.
+            drop_offline: See :meth:`remove_by_digest`.
 
         Returns:
             The registry path of the removed asset.
@@ -232,6 +306,7 @@ class AssetManager(ResourceManager):
         Raises:
             ValueError: If ``asset_name`` is not the content's canonical name.
             MissingAssetError: If the asset does not exist.
+            StorageOfflineError: If its drive is not reachable.
         """
         with self._database_session as session:
             asset = queries.get_by_name(session, genome_digest, asset_group_name, asset_name)
@@ -246,16 +321,24 @@ class AssetManager(ResourceManager):
                 )
             digest = asset.digest
 
-        return self.remove_by_digest(digest=digest, keep_asset_group=keep_asset_group)
+        return self.remove_by_digest(
+            digest=digest, keep_asset_group=keep_asset_group, drop_offline=drop_offline
+        )
 
     @update_scope
-    def remove_by_digest(self, digest: str, keep_asset_group: bool = False) -> str:
+    def remove_by_digest(
+        self, digest: str, keep_asset_group: bool = False, drop_offline: bool = False
+    ) -> str:
         """
         Remove an asset by its digest, including symlink cleanup and group removal.
+
+        The files of an external asset are left alone; only the link to them goes.
 
         Args:
             digest: The asset digest.
             keep_asset_group: Whether to keep the asset group if no assets left.
+            drop_offline: Remove the asset from the catalog even if its group's
+                drive is not reachable. Its files stay on that drive.
 
         Returns:
             The registry path of the removed asset.
@@ -263,52 +346,59 @@ class AssetManager(ResourceManager):
         Raises:
             ValueError: If the asset has children.
             MissingAssetError: If the asset does not exist.
+            StorageOfflineError: If its group's drive is not reachable.
         """
-        with self._database_session as session:
-            asset = queries.get_by_digest(session, digest, with_links=True)
+        group = self.get_by_digest(digest).asset_group
+        with self.storage.use(group.genome_digest, group.name, offline_ok=drop_offline):
+            folder = self.storage.recorded(group.genome_digest, group.name)
+            offline = folder is not None and not os.path.isdir(folder)
+            with self._database_session as session:
+                asset = queries.get_by_digest(session, digest, with_links=True)
 
-            if asset.children:
-                raise ValueError(
-                    f"Can't remove. Asset '{asset.registry_path}' has children. "
-                    f"Remove them first: {', '.join(c.registry_path for c in asset.children)}"
+                if asset.children:
+                    raise ValueError(
+                        f"Can't remove. Asset '{asset.registry_path}' has children. "
+                        f"Remove them first: {', '.join(c.registry_path for c in asset.children)}"
+                    )
+
+                genome_digest = asset.asset_group.genome.digest
+                asset_group_name = asset.asset_group.name
+                asset_names = [n.name for n in asset.asset_names]
+                asset_digest = asset.digest
+                registry_path = asset.registry_path
+
+                canonical_name = asset.name
+                session.delete(asset)
+                session.commit()
+
+                remaining = queries.list_all(session, [genome_digest], asset_group_name)
+
+            logger.info(f"Removed asset '{registry_path}'")
+            self._events.record(
+                Change(
+                    action="asset_removed",
+                    genome=genome_digest,
+                    asset_group=asset_group_name,
+                    asset=canonical_name,
+                    digest=asset_digest,
                 )
-
-            genome_digest = asset.asset_group.genome.digest
-            asset_group_name = asset.asset_group.name
-            asset_names = [n.name for n in asset.asset_names]
-            asset_digest = asset.digest
-            registry_path = asset.registry_path
-
-            canonical_name = asset.name
-            session.delete(asset)
-            session.commit()
-
-            remaining = queries.list_all(session, [genome_digest], asset_group_name)
-
-        logger.info(f"Removed asset '{registry_path}'")
-        self._events.record(
-            Change(
-                action="asset_removed",
-                genome=genome_digest,
-                asset_group=asset_group_name,
-                asset=canonical_name,
-                digest=asset_digest,
             )
-        )
-        self.tree.purge_names(genome_digest, asset_group_name, asset_names)
+            self.tree.purge_names(genome_digest, asset_group_name, asset_names)
 
-        if remaining or keep_asset_group:
-            return registry_path
+            if not (remaining or keep_asset_group):
+                # Resolve the group's directories first: removing the last group removes
+                # the genome and the aliases these paths are keyed by.
+                logger.info(
+                    f"No assets left for '{genome_digest}/{asset_group_name}'. Removing group."
+                )
+                group_trees = self.tree.owned_trees(genome_digest, asset_group_name)
+                self.group.remove_rows(asset_group_name, genome_digest)
+                for alias_name, path in group_trees:
+                    logger.info(f"Removing group files for alias '{alias_name}': {path}")
+                    shutil.rmtree(path, ignore_errors=True)
 
-        # Resolve the group's directories first: removing the last group removes
-        # the genome and the aliases these paths are keyed by.
-        logger.info(f"No assets left for '{genome_digest}/{asset_group_name}'. Removing group.")
-        group_trees = self.tree.owned_trees(genome_digest, asset_group_name)
-        self.group.remove_rows(asset_group_name, genome_digest)
-        for alias_name, path in group_trees:
-            logger.info(f"Removing group files for alias '{alias_name}': {path}")
-            shutil.rmtree(path, ignore_errors=True)
-
+        if offline:
+            logger.warning(f"The drive is off, so these files were not deleted: {folder / digest}")
         return registry_path
 
     def exists(
@@ -355,9 +445,14 @@ class AssetManager(ResourceManager):
         genome_digests: list[GenomeDigest] | None = None,
         asset_group_name: str | None = None,
         include_seek_keys: bool = False,
-    ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    ) -> AssetListing:
         """
         List assets with formatted output.
+
+        Assets whose files are gone stay listed (their names are still taken),
+        and are reported in ``missing``, or in ``offline`` if their drive is off.
+        Only local mode checks; in server mode both are always empty. External
+        assets are not checked, so a drive that hangs cannot hang the listing.
 
         Args:
             genome_digests: Genome digests to filter by.
@@ -365,10 +460,13 @@ class AssetManager(ResourceManager):
             include_seek_keys: Whether to include seek keys.
 
         Returns:
-            tuple[dict[str, list[str]], dict[str, list[str]]]: Asset data and aliases data.
+            The assets and aliases per genome, and where the files are.
         """
         assets = self.list_assets(genome_digests=genome_digests, asset_group_name=asset_group_name)
         return_dict = defaultdict(list)
+        missing, offline = defaultdict(set), defaultdict(set)
+        external, storage = defaultdict(dict), defaultdict(dict)
+        group_offline: dict[int, bool] = {}
         for asset in assets:
             # One content row can carry several names (identical builds dedupe),
             # and every name is seekable, so list each one.
@@ -382,7 +480,24 @@ class AssetManager(ResourceManager):
                 if include_seek_keys
                 else [f"{asset.asset_group.name}:{name}" for name in names]
             )
-            return_dict[asset.asset_group.genome.digest].extend(asset_strings)
+            genome_digest = asset.asset_group.genome.digest
+            return_dict[genome_digest].extend(asset_strings)
+            group = asset.asset_group
+            if asset.external:
+                external[genome_digest].update(dict.fromkeys(asset_strings, asset.external_path))
+            if group.storage_folder:
+                storage[genome_digest].update(dict.fromkeys(asset_strings, group.storage_folder))
+            if not self._checks_local_files:
+                continue
+            if group.id not in group_offline:
+                group_offline[group.id] = not self.storage.is_online(group)
+            # One stat per content row: every name on it shares its files.
+            if group_offline[group.id]:
+                offline[genome_digest].update(asset_strings)
+            elif not asset.external and not self.content_present(asset):
+                content = self.content_dir(asset)
+                dead_link = content is not None and content.is_symlink()
+                (offline if dead_link else missing)[genome_digest].update(asset_strings)
 
         genome_digests_with_assets = list(return_dict.keys())
         aliases_dict = {}
@@ -395,7 +510,14 @@ class AssetManager(ResourceManager):
             for genome_digest, alias_names in aliases_by_genome.items():
                 aliases_dict[genome_digest] = alias_names
 
-        return dict(return_dict), aliases_dict
+        return AssetListing(
+            dict(return_dict),
+            aliases_dict,
+            dict(missing),
+            dict(offline),
+            dict(external),
+            dict(storage),
+        )
 
     def table(
         self,
@@ -412,15 +534,14 @@ class AssetManager(ResourceManager):
         Returns:
             list[Table]: A list of tables.
         """
-        asset_data, aliases_data = self.list_all(
-            genome_digests=genome_digests, include_seek_keys=include_seek_keys
-        )
+        listing = self.list_all(genome_digests=genome_digests, include_seek_keys=include_seek_keys)
         return [
             asset_table(
-                asset_data=asset_data,
-                aliases_data=aliases_data,
+                asset_data=listing.assets,
+                aliases_data=listing.aliases,
                 include_seek_keys=include_seek_keys,
                 source="local",
+                marks=listing.marks(),
             )
         ]
 
@@ -444,56 +565,65 @@ class AssetManager(ResourceManager):
 
         Returns:
             The renamed asset object.
+
+        Raises:
+            StorageOfflineError: If the asset's files are not reachable.
         """
-        asset_group = self.group.get(asset_group_name, genome_digest=genome_digest)
-
-        with self._database_session as session:
-            row = group_queries.find_name(session, asset_group.id, asset_name)
-            if row is None:
-                raise MissingAssetError(
-                    genome=genome_digest, asset_group=asset_group_name, asset=asset_name
-                )
-            if group_queries.find_name(session, asset_group.id, new_asset_name) is not None:
-                raise ValueError(
-                    f"Asset name '{genome_digest}/{asset_group_name}:{new_asset_name}' "
-                    f"already exists."
-                )
-            asset = queries.get_by_digest(session, row.asset_digest)
-            # Content does not move. A canonical name also renames the asset, so
-            # the staged-archive key follows.
-            was_canonical = asset.name == asset_name
-            row.name = new_asset_name
-            if was_canonical:
-                asset.name = new_asset_name
-            session.add(row)
-            session.add(asset)
-            session.commit()
-            asset_digest = asset.digest
-        self._events.record(
-            Change(
-                action="asset_renamed",
-                genome=genome_digest,
-                asset_group=asset_group_name,
-                asset=new_asset_name,
-                previous=asset_name,
-                digest=asset_digest,
+        with self.storage.use(genome_digest, asset_group_name):
+            self.tree.require_reachable(
+                [self.get(asset_group_name, asset_name, genome_digest=genome_digest)]
             )
-        )
+            asset_group = self.group.get(asset_group_name, genome_digest=genome_digest)
 
-        # Clear both trees the old name owned: a stale build directory holds the
-        # completion flag, so a later build of the old name would be skipped.
-        self.tree.render(genome_digest, asset_group_name, new_asset_name)
-        for alias_name, path in self.tree.owned_trees(genome_digest, asset_group_name, asset_name):
-            logger.info(f"Removing stale files for alias '{alias_name}': {path}")
-            shutil.rmtree(path, ignore_errors=True)
-        logger.info(
-            f"Renamed asset '{genome_digest}/{asset_group_name}:{asset_name}' to '{new_asset_name}'"
-        )
-        return self.get(
-            genome_digest=genome_digest,
-            asset_group_name=asset_group_name,
-            asset_name=new_asset_name,
-        )
+            with self._database_session as session:
+                row = group_queries.find_name(session, asset_group.id, asset_name)
+                if row is None:
+                    raise MissingAssetError(
+                        genome=genome_digest, asset_group=asset_group_name, asset=asset_name
+                    )
+                if group_queries.find_name(session, asset_group.id, new_asset_name) is not None:
+                    raise ValueError(
+                        f"Asset name '{genome_digest}/{asset_group_name}:{new_asset_name}' "
+                        f"already exists."
+                    )
+                asset = queries.get_by_digest(session, row.asset_digest)
+                # Content does not move. A canonical name also renames the asset, so
+                # the staged-archive key follows.
+                was_canonical = asset.name == asset_name
+                row.name = new_asset_name
+                if was_canonical:
+                    asset.name = new_asset_name
+                session.add(row)
+                session.add(asset)
+                session.commit()
+                asset_digest = asset.digest
+            self._events.record(
+                Change(
+                    action="asset_renamed",
+                    genome=genome_digest,
+                    asset_group=asset_group_name,
+                    asset=new_asset_name,
+                    previous=asset_name,
+                    digest=asset_digest,
+                )
+            )
+
+            # Clear both trees the old name owned: a stale build directory holds the
+            # completion flag, so a later build of the old name would be skipped.
+            self.tree.render(genome_digest, asset_group_name, new_asset_name)
+            for alias_name, path in self.tree.owned_trees(
+                genome_digest, asset_group_name, asset_name
+            ):
+                logger.info(f"Removing stale files for alias '{alias_name}': {path}")
+                shutil.rmtree(path, ignore_errors=True)
+            logger.info(
+                f"Renamed asset '{genome_digest}/{asset_group_name}:{asset_name}' to '{new_asset_name}'"
+            )
+            return self.get(
+                genome_digest=genome_digest,
+                asset_group_name=asset_group_name,
+                asset_name=new_asset_name,
+            )
 
     # =========================================================================
     # Seek: registry path -> local alias-tree/content path, or remote file URL
@@ -635,10 +765,15 @@ class AssetManager(ResourceManager):
             ).absolute()
 
         if force_exists:
-            if seek_key.type == SeekKeyType.prefix:
-                found = bool(prefix_matches(seek_key_path))
-            else:
-                found = seek_key_path.exists()
-            if not found:
-                raise FileNotFoundError(f"Seek key path not found: {seek_key_path}")
+
+            def found() -> bool:
+                if seek_key.type == SeekKeyType.prefix:
+                    return bool(prefix_matches(seek_key_path))
+                return os.path.exists(seek_key_path)
+
+            if not found():
+                # Names the drive if it is off, and puts back a lost link if it is not.
+                self.tree.require_reachable([self.get_by_digest(seek_key.asset.digest)])
+                if not found():
+                    raise FileNotFoundError(f"Seek key path not found: {seek_key_path}")
         return str(seek_key_path)

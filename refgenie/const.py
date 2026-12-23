@@ -32,7 +32,7 @@ CURRENT_CONFIG_VERSION = 1
 
 #: Head revision in refgenie/db/migrations/versions. New databases are stamped
 #: with it and old ones migrated to it, so update it with every new migration.
-TARGET_ALEMBIC_VERSION = "05b8e0386023"
+TARGET_ALEMBIC_VERSION = "eb97625068f4"
 
 
 def __getattr__(name: str):

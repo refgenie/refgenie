@@ -1,5 +1,6 @@
 """Pulling from subscribed servers: one asset, many genomes, or a full mirror."""
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from refgenie.const import DEFAULT_SERVER_URL
@@ -86,6 +87,7 @@ class TransferManager:
         force_server_urls: list[str] | None = None,
         size_cutoff: int | float | None = None,
         confirm: Confirmer | None = None,
+        to: Path | None = None,
     ) -> "Asset | None":
         """
         Download and unpack an asset for a given reference genome.
@@ -102,6 +104,8 @@ class TransferManager:
             size_cutoff: Maximum archive file size to download without prompt.
             confirm: Confirmation callback. Defaults to a refusal unless the CLI
                 has enabled interactive prompts; see `refgenie.utils.prompt`.
+            to: An existing folder on another drive to keep the asset group in.
+                Only for a group with no files yet; see `rgc.asset.storage.move`.
 
         Returns:
             Asset or None: The added asset, or None if the pull was skipped
@@ -112,6 +116,8 @@ class TransferManager:
                 subscribe to the default server was declined.
             PullFailedError: No server could serve the asset; ``reasons``
                 says why, per server.
+            StorageOfflineError: ``to``, or the group's drive, is not reachable.
+            ValueError: The group already has files somewhere other than ``to``.
         """
         if not force_server_urls and not self._servers.subscriptions():
             logger.error("No server subscriptions found")
@@ -123,7 +129,7 @@ class TransferManager:
             asset_group_name=asset_group_name,
             genome=genome,
             asset_name=asset_name,
-            options=PullOptions(force, force_large, size_cutoff, confirm),
+            options=PullOptions(force, force_large, size_cutoff, confirm, to),
             server_urls=force_server_urls,
         )
 

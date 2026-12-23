@@ -1,6 +1,6 @@
 import { cn } from '../../utils/cn';
 
-export type BadgeVariant = 'file' | 'archive' | 'default' | 'local';
+export type BadgeVariant = 'file' | 'archive' | 'default' | 'local' | 'danger';
 
 export interface BadgeProps {
   variant?: BadgeVariant;

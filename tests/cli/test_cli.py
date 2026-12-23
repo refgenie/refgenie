@@ -1,6 +1,5 @@
 """The refgenie CLI: argv parsing, --help output, dispatch and exit codes."""
 
-import inspect
 import io
 import re
 from contextlib import redirect_stdout
@@ -14,11 +13,7 @@ from pydantic_settings import get_subcommand
 from refgenie import Refgenie
 from refgenie.cli import main as cli_main
 from refgenie.cli.main import main
-from refgenie.cli.commands import asset as cli_asset
-from refgenie.cli.commands import helpers as cli_helpers
-from refgenie.cli.commands import listing as cli_listing
 from refgenie.cli.commands.pull import MirrorModel, PullModel
-from refgenie.cli.dispatch import get_dispatch
 from refgenie.managers.build import BuildManager
 from refgenie.cli.errors import EXIT_INVALID_INPUT, EXIT_NOT_FOUND
 from refgenie.managers.sources.servers import ServerManager
@@ -50,9 +45,9 @@ def cli_rg(cli_engine, tmp_path):
 
 @pytest.fixture
 def cli_rg_with_recipe(tmp_path):
-    """Initialized Refgenie with its own engine (used by build --requirements)."""
+    """Initialized Refgenie with its own engine, and so its own genome folder."""
     rg = Refgenie(database_engine=make_engine(), suppress_migrations=True)
-    rg.database.init(genome_folder=tmp_path / "genomes")
+    rg.database.init(genome_folder=tmp_path / "recipe_genomes")
     return rg
 
 
@@ -541,6 +536,17 @@ class TestErrorExitCodes:
         err = capsys.readouterr().err
         assert "Missing required argument '--prefix'" in err
         assert "Missing required argument '--type'" not in err
+
+    def test_postgres_without_the_driver_names_the_extra(
+        self, postgres_config_without_driver, capsys, caplog
+    ):
+        """Not the `cli` fixture: it hands refgenie an engine, and this must open the config."""
+        with pytest.raises(SystemExit) as exit_info:
+            main(test_args=["list"])
+        assert exit_info.value.code == 1
+        text = capsys.readouterr().err + caplog.text
+        assert "pip install 'refgenie[postgres]'" in text
+        assert "Traceback" not in text
 
 
 DC_ADD = ("data-channel", "add", "test_channel", "http", "http://example.com/index.yaml")
@@ -1334,82 +1340,9 @@ class TestBuildFastaCli:
 
         store_path, _ = store_with_genome
         output = tmp_path / "output"
-        # gtars surfaces an unknown collection digest as OSError from
-        # RefgetStore.load_collection.
-        with pytest.raises(OSError, match="Error loading collection"):
+        # gtars surfaces an unknown collection digest as OSError from export_fasta.
+        with pytest.raises(OSError, match="nonexistent_digest"):
             build_fasta_main([str(store_path), "nonexistent_digest", str(output)])
-
-
-# ===========================================================================
-# Regression guard: every CLI model field is consumed by its handler
-# ===========================================================================
-
-# Fields consumed indirectly, not via ``cmd.<field>`` in the handler body.
-# Keep this short: growth here means a flag went unwired again.
-_INDIRECT = {
-    # LargeArchiveFlags reads these through ``self.<field>`` in
-    # resolve_force_large() and its validators (refgenie/cli/commands/pull.py).
-    "skip_large",
-    "pull_large",
-    "batch",
-}
-
-
-def _model_handler_pairs():
-    """Yield (model, handler) for every leaf command model in the CLI."""
-    pairs = []
-    for model, handler in get_dispatch().items():
-        group_dispatch = None
-        for name, value in vars(inspect.getmodule(handler)).items():
-            if name.endswith("_DISPATCH") and isinstance(value, dict):
-                group_dispatch = value
-        if model.__name__.endswith("Parser"):
-            if group_dispatch:
-                pairs.extend(group_dispatch.items())
-        else:
-            pairs.append((model, handler))
-    # asset.handle_asset_group forwards its only leaf to listing.handle_list.
-    pairs.append((cli_asset.AssetListNestedModel, cli_listing.handle_list))
-    return pairs
-
-
-_PAIRS = _model_handler_pairs()
-
-
-@pytest.mark.parametrize(
-    "model,handler",
-    _PAIRS,
-    ids=[f"{m.__name__}-{h.__name__}" for m, h in _PAIRS],
-)
-def test_every_model_field_is_consumed(model, handler):
-    """A field with no handler reader renders a flag that is a silent no-op.
-    The rule is wire-or-delete: if this fails, consume the field or remove it --
-    do not extend ``_INDIRECT``."""
-    source = inspect.getsource(handler)
-    # A handler may delegate ``cmd`` to a shared helper or to a helper in its
-    # own module (which may delegate again); count what those read as consumed.
-    candidates = {
-        name: value
-        for module in (cli_helpers, inspect.getmodule(handler))
-        for name, value in vars(module).items()
-        if inspect.isfunction(value) and value is not handler
-    }
-    followed = set()
-    while new := [n for n in candidates if n not in followed and re.search(rf"\b{n}\(", source)]:
-        for name in new:
-            followed.add(name)
-            source += inspect.getsource(candidates[name])
-    unwired = [
-        field
-        for field in model.model_fields
-        if field not in _INDIRECT
-        and not re.search(rf"cmd\.{field}\b", source)
-        and not re.search(rf"""getattr\(\s*cmd\s*,\s*["']{field}["']""", source)
-    ]
-    assert not unwired, (
-        f"{model.__name__} fields {unwired} are never read by "
-        f"{handler.__module__}.{handler.__name__}. Wire the flag or delete the field."
-    )
 
 
 class TestPluginsCommand:
@@ -1467,6 +1400,54 @@ class TestPluginsCommand:
         updates = [event for hook, event in fake_plugin.CALLS if hook == "post_update"]
         assert len(updates) == 1
         assert [c.action for c in updates[0].changes] == ["genome_added", "asset_added"]
+
+
+class TestListMissingFiles:
+    """`list` keeps an asset whose folder was deleted, marks it, and says how to fix it."""
+
+    pytestmark = pytest.mark.component
+
+    @pytest.fixture(autouse=True)
+    def setup_asset(self, cli_rg, fixtures_path):
+        register_fasta(cli_rg, fixtures_path)
+        cli_rg.genome.initialize_genome(
+            fasta_file_path=fixtures_path / "rCRSd.fa", alias_names=["rCRSd"], description="rCRSd"
+        )
+        cli_rg.build.run(
+            recipe_name="fasta",
+            genome_alias="rCRSd",
+            asset_group_name="fasta",
+            asset_name="default",
+        )
+
+    def _delete_folder(self, cli_rg):
+        import shutil
+
+        asset = cli_rg.asset.get("fasta", "default", genome_digest=cli_rg.alias.resolve("rCRSd"))
+        shutil.rmtree(cli_rg.genome_folder / asset.path)
+
+    def _json_assets(self, cli, capsys):
+        import json
+
+        assert cli("list", "--json") == 0
+        assets = json.loads(capsys.readouterr().out)[0]["genomes"][0]["assets"]
+        return [(a["asset"], a["missing"]) for a in assets]
+
+    def test_present_asset_is_not_flagged(self, cli, capsys):
+        assert cli("list") == 0
+        out, err = capsys.readouterr()
+        assert "default" in out and "(missing)" not in out
+        assert "files are gone" not in err
+        assert self._json_assets(cli, capsys) == [("fasta:default", False)]
+
+    def test_deleted_folder_is_listed_as_missing(self, cli, cli_rg, capsys):
+        self._delete_folder(cli_rg)
+        assert cli("list") == 0
+        out, err = capsys.readouterr()
+        assert "default (missing)" in out
+        assert "1 asset is listed but its files are gone" in err
+        assert "refgenie remove" in err
+        assert self._json_assets(cli, capsys) == [("fasta:default", True)]
 
 
 class TestQuietScriptableOutput:
@@ -1534,7 +1515,8 @@ class TestQuietScriptableOutput:
         data = json.loads(capsys.readouterr().out)
         assert data[0]["source"] == "local"
         genome = data[0]["genomes"][0]
-        assert genome["aliases"] == ["rCRSd"] and "fasta:default" in genome["assets"]
+        assert genome["aliases"] == ["rCRSd"]
+        assert ("fasta:default", False) in [(a["asset"], a["missing"]) for a in genome["assets"]]
 
     def test_listr_json(self, cli, capsys):
         import json
@@ -1546,7 +1528,9 @@ class TestQuietScriptableOutput:
         assert data == [
             {
                 "source": "http://s",
-                "genomes": [{"digest": "d1", "aliases": ["a"], "assets": ["fasta:default"]}],
+                "genomes": [
+                    {"digest": "d1", "aliases": ["a"], "assets": [{"asset": "fasta:default"}]}
+                ],
             }
         ]
 

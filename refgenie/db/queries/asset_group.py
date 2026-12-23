@@ -17,6 +17,12 @@ SEARCH_FIELDS = ["name"]
 _ORDER = (AssetGroup.genome_digest, AssetGroup.name, AssetGroup.id)
 
 
+def _by_name(genome_digest: str, asset_group_name: str):
+    return select(AssetGroup).where(
+        AssetGroup.name == asset_group_name, AssetGroup.genome_digest == genome_digest
+    )
+
+
 def get(session: Session, genome_digest: str, asset_group_name: str) -> AssetGroup:
     """
     The asset group named ``genome_digest/asset_group_name``.
@@ -26,11 +32,14 @@ def get(session: Session, genome_digest: str, asset_group_name: str) -> AssetGro
     """
     return one_or_raise(
         session,
-        select(AssetGroup).where(
-            AssetGroup.name == asset_group_name, AssetGroup.genome_digest == genome_digest
-        ),
+        _by_name(genome_digest, asset_group_name),
         MissingAssetGroupError(genome=genome_digest, asset_group=asset_group_name),
     )
+
+
+def find(session: Session, genome_digest: str, asset_group_name: str) -> AssetGroup | None:
+    """The asset group named ``genome_digest/asset_group_name``, or None."""
+    return session.exec(_by_name(genome_digest, asset_group_name)).one_or_none()
 
 
 def get_by_id(session: Session, id: int) -> AssetGroup | None:

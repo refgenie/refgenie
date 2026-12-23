@@ -4,6 +4,7 @@ GenomeManager - handles genome CRUD operations.
 
 import tempfile
 from collections.abc import Callable, Iterable, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from rich.table import Table
 
 from refgenie.db.engine import Engine
+from refgenie.db.queries import asset_group as group_queries
 from refgenie.db.queries import genome as queries
 from refgenie.db.tables import Genome, StoreType
 from refgenie.exceptions import (
@@ -44,6 +46,7 @@ if TYPE_CHECKING:
     from gtars.refget import RefgetStore
 
     from refgenie.managers.alias import AliasBackend
+    from refgenie.managers.asset.manager import AssetManager
     from refgenie.managers.sources.servers import ServerManager
     from refgenie.managers.species import SpeciesManager
 
@@ -145,13 +148,14 @@ class GenomeManager(ResourceManager):
         servers_getter: "Callable[[], ServerManager]",
         events: EventSink | None = None,
         *,
+        asset_getter: "Callable[[], AssetManager]",
         store_router_getter: Callable[[], GenomeStoreRouter],
         species_manager: "SpeciesManager",
     ):
         """
         Initialize the GenomeManager.
 
-        The alias manager and the server manager are passed as getters because
+        The alias, server and asset managers are passed as getters because
         ``Refgenie`` builds them lazily, after this manager.
 
         Args:
@@ -160,6 +164,8 @@ class GenomeManager(ResourceManager):
             alias_manager_getter: Returns the alias manager.
             servers_getter: Returns the ServerManager, for genomes created from servers.
             events: Where genome changes are recorded for plugins.
+            asset_getter: Returns the AssetManager. Only to check that a genome's
+                files can be read, and to hold its asset groups while it is removed.
             store_router_getter: Returns the store router. Genome reads go
                 through it, so each genome is read from the store that owns it.
             species_manager: The species list, for listings' species and a
@@ -170,6 +176,7 @@ class GenomeManager(ResourceManager):
         self._store_router_getter = store_router_getter
         self._alias_manager_getter = alias_manager_getter
         self._servers_getter = servers_getter
+        self._asset_getter = asset_getter
         self._species = species_manager
         self._events = events or NULL_EVENTS
 
@@ -469,15 +476,25 @@ class GenomeManager(ResourceManager):
         The catalog commits first, then aliases are removed. If interrupted in
         between, an alias can be left naming a missing genome; ``refgenie alias
         remove <name>`` clears it.
+
+        Raises:
+            MissingGenomeError: If there is no such genome.
+            StorageOfflineError: If one of its asset groups is on a drive that is
+                not reachable. Nothing is removed.
         """
         # Read before the delete, which leaves nothing to enumerate them from.
         alias_mgr = self._alias_manager_getter()
         alias_names = list(alias_mgr.get_for_genome(digest))
 
         with self._database_session as session:
-            genome = queries.get(session, digest)
-            session.delete(genome)
-            session.commit()
+            groups = [g.name for g in group_queries.list_all(session, [digest])]
+        with ExitStack() as held:
+            for group in groups:
+                held.enter_context(self._asset_getter().storage.use(digest, group))
+            with self._database_session as session:
+                genome = queries.get(session, digest)
+                session.delete(genome)
+                session.commit()
         logger.info(
             f"Removed genome '{digest}' and all corresponding aliases, asset groups and assets"
         )
@@ -593,11 +610,11 @@ class GenomeManager(ResourceManager):
         ``remote_url``.
         """
         return (
-            self._compare_side(self.get(digest_a), remote),
-            self._compare_side(self.get(digest_b), remote),
+            self.compare_side(self.get(digest_a), remote=remote),
+            self.compare_side(self.get(digest_b), remote=remote),
         )
 
-    def _compare_side(self, genome: Genome, remote: bool) -> dict:
+    def compare_side(self, genome: Genome, *, remote: bool = True) -> dict:
         """One side of a compare: from the genome's store, else from its ``remote_url``.
 
         The remote is read only when the store that ``store_name`` picks does
@@ -816,6 +833,10 @@ class GenomeManager(ResourceManager):
         Returns:
             What this call created and the server's genome record, or None if
             no server knows the genome.
+
+        Raises:
+            StorageOfflineError: A genome here cannot get a new alias, because
+                one of its assets is on a drive that is not reachable.
         """
         servers = self._servers_getter()
         alias_manager = self._alias_manager_getter()
@@ -833,6 +854,9 @@ class GenomeManager(ResourceManager):
         genome_existed = self.exists(digest)
         alias_existed = alias_manager.exists(alias_name)
         if genome_existed:
+            if not alias_existed:
+                # The caller links the genome's files under the new name.
+                self._asset_getter().tree.require_genome_reachable(digest)
             alias_manager.add(alias_name, digest)
         else:
             description = attrs.get("description") or NO_DESCRIPTION

@@ -116,6 +116,14 @@ export interface AssetResponse {
   seek_keys: SeekKeyResponse[] | null;
   /** Whether this asset is its group's default (any of its names is flagged). */
   is_default?: boolean | null;
+  /**
+   * Local dash only: whether the asset's folder is still on disk. `false` means
+   * the catalog lists it but its files are gone. Null when not checked: on a
+   * server, for an external asset, and while the asset's drive is off.
+   */
+  files_present?: boolean | null;
+  /** Whether the files are the user's own, registered with `refgenie add --link`. */
+  external?: boolean;
 }
 
 /** Untyped on the server: `catalog.py::list_asset_files`. */

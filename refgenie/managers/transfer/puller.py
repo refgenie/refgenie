@@ -7,7 +7,6 @@ pulls. It depends on ``rgc.asset``, ``rgc.servers`` and ``rgc.genome``; none of
 them refer back to it.
 """
 
-import shutil
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -36,6 +35,7 @@ from refgenie.exceptions import (
 )
 from refgenie.logger import logger
 from refgenie.managers.asset.colocation import recreate_colocation_symlinks
+from refgenie.managers.asset.content import check_not_linked
 from refgenie.managers.base import ResourceManager
 from refgenie.managers.genome import GenomeCreationResult
 from refgenie.managers.sources.api_ids import API_ID_ARCHIVE
@@ -182,12 +182,15 @@ class PullOptions:
         size_cutoff: The size cutoff in GB; None means ``DEFAULT_PULL_SIZE_CUTOFF_GB``.
         confirm: Answers the questions. Defaults to a refusal unless the CLI
             has enabled interactive prompts; see ``refgenie.utils.prompt``.
+        to: Keep the asset's group under this folder, on another drive. Only
+            for a group with no files yet.
     """
 
     force: bool | None = None
     force_large: bool | None = None
     size_cutoff: int | float | None = None
     confirm: Confirmer | None = None
+    to: Path | None = None
 
 
 @dataclass
@@ -225,7 +228,6 @@ class PullTransaction:
     genome_manager: "GenomeManager"
     _created_genomes: list = field(default_factory=list)
     _created_aliases: list = field(default_factory=list)
-    _created_dirs: list = field(default_factory=list)
     #: The genome each created alias names, so ``release_genome`` can find them.
     _alias_genomes: dict = field(default_factory=dict)
 
@@ -240,11 +242,6 @@ class PullTransaction:
     def _rollback(self):
         """Roll back changes made during the pull operation."""
         logger.warning("Pull failed, rolling back changes...")
-        # Remove directories in reverse order
-        for dir_path in reversed(self._created_dirs):
-            if dir_path.exists():
-                shutil.rmtree(dir_path)
-                logger.debug(f"Removed directory: {dir_path}")
         # Remove aliases we created
         for alias_name in reversed(self._created_aliases):
             try:
@@ -274,10 +271,6 @@ class PullTransaction:
         self._created_aliases = [
             a for a in self._created_aliases if self._alias_genomes.get(a) != genome_digest
         ]
-
-    def track_directory(self, path: Path):
-        """Track a created directory for potential rollback."""
-        self._created_dirs.append(path)
 
 
 class AssetPuller(ResourceManager):
@@ -576,6 +569,11 @@ class AssetPuller(ResourceManager):
             alias_name, genome_digest, genome_attrs = self._resolve_pull_genome(
                 genome, client, server_url, txn
             )
+            storage = self._asset.storage
+            if options.to is not None:
+                storage.check_start(genome_digest, asset_group_name, options.to)
+            # Before any parent is pulled, and before a lost alias tree is rendered.
+            storage.require_online(genome_digest, asset_group_name)
             try:
                 asset_name = str(
                     asset_name
@@ -643,47 +641,46 @@ class AssetPuller(ResourceManager):
                 options=options,
             )
 
+            if options.to is not None:
+                storage.start(genome_digest, asset_group_name, options.to)
             # Content is addressed by digest; the archive's top-level entry is that digest.
             asset_dir = self._asset.data_folder / genome_digest / asset_group_name / asset_digest
-            self._clear_existing_content(asset_dir, asset_digest, bundle_name, options)
-
-            # After directory cleanup, so the ORM delete handler cannot remove
-            # newly downloaded files.
-            if options.force and self._asset.exists(
-                genome_digest=genome_digest,
-                asset_group_name=asset_group_name,
-                asset_name=asset_name,
-            ):
-                self._asset.remove(
-                    genome_digest=genome_digest,
-                    asset_group_name=asset_group_name,
-                    asset_name=asset_name,
-                )
-
-            self._download_staged(
-                client=client,
-                server_url=server_url,
-                asset_digest=asset_digest,
-                declared_modes=meta.declared_modes,
-                genome_digest=genome_digest,
-                asset_group_name=asset_group_name,
-                asset_name=asset_name,
-                asset_dir=asset_dir,
-                bundle_name=bundle_name,
-                txn=txn,
-                options=options,
-            )
-
-            # Inside the transaction so rollback covers it.
-            return self._finalize_pulled_asset(
-                alias_name=alias_name,
-                genome_digest=genome_digest,
-                asset_group_name=asset_group_name,
-                asset_name=asset_name,
-                asset_dir=asset_dir,
-                meta=meta,
-                genome_attrs=genome_attrs,
-            )
+            try:
+                with storage.use(genome_digest, asset_group_name):
+                    replaces = self._check_replaceable(
+                        asset_dir, genome_digest, asset_group_name, asset_name, bundle_name, options
+                    )
+                    return storage.swap_in(
+                        asset_dir,
+                        fetch=lambda folder: self._download_staged(
+                            client=client,
+                            server_url=server_url,
+                            asset_digest=asset_digest,
+                            declared_modes=meta.declared_modes,
+                            asset_group_name=asset_group_name,
+                            asset_name=asset_name,
+                            asset_dir=folder,
+                            bundle_name=bundle_name,
+                            options=options,
+                        ),
+                        # Inside the transaction so rollback covers it.
+                        register=lambda: self._finalize_pulled_asset(
+                            alias_name=alias_name,
+                            genome_digest=genome_digest,
+                            asset_group_name=asset_group_name,
+                            asset_name=asset_name,
+                            asset_dir=asset_dir,
+                            meta=meta,
+                            genome_attrs=genome_attrs,
+                            replaces=replaces,
+                        ),
+                    )
+            except BaseException:
+                if not self._asset.group.exists(asset_group_name, genome_digest=genome_digest):
+                    storage.drop_empty(
+                        genome_digest, asset_group_name, unlink=options.to is not None
+                    )
+                raise
 
     def _ensure_asset_class(
         self, client: "RefgenieserverClient", server_url: str, meta: PulledAssetMetadata
@@ -764,6 +761,8 @@ class AssetPuller(ResourceManager):
         for parent in parents or []:
             digest = parent["digest"]
             if self._asset.exists_digest(digest):
+                # The child links to the parent's files, so they must be readable.
+                self._asset.tree.require_reachable([self._asset.get_by_digest(digest)])
                 continue
             genome_digest = parent.get("genome_digest")
             group = parent.get("asset_group_name")
@@ -788,8 +787,9 @@ class AssetPuller(ResourceManager):
                     asset_group_name=group,
                     genome=GenomeDigest(genome_digest),
                     asset_name=name,
-                    # Never replace local content to make room for a parent.
-                    options=replace(options, force=False),
+                    # Never replace local content to make room for a parent, and
+                    # `to` is for the group that was asked for.
+                    options=replace(options, force=False, to=None),
                     server_urls=[server_url],
                     required_by=chain,
                 )
@@ -845,43 +845,82 @@ class AssetPuller(ResourceManager):
             f"{child_label} locally from it with 'refgenie build' instead."
         )
 
-    def _clear_existing_content(
+    def _check_replaceable(
         self,
         asset_dir: Path,
-        asset_digest: str,
+        genome_digest: GenomeDigest,
+        asset_group_name: str,
+        asset_name: str,
         bundle_name: str,
         options: PullOptions,
-    ) -> None:
+    ) -> "Asset | None":
         """
-        Make way for a download into ``asset_dir``, or raise ``PullSkipped``.
+        Decide whether the pull may replace what is here. Deletes nothing.
 
-        Orphaned content (no complete catalog row) is always reclaimed; real
-        content is replaced only when ``options.force`` or the confirmer allows it.
+        Orphaned content (no complete catalog row) is always replaced; real
+        content only when ``options.force`` or the confirmer allows it.
+
+        Returns:
+            Asset | None: The asset with other content that has this name now,
+            and has to make way. Content with the same digest keeps its row.
+
+        Raises:
+            PullSkipped: The existing content is to be kept.
+            PullFailedError: What is here cannot be replaced: it is linked, or
+                other assets were built from it.
         """
-        if asset_dir.exists():
+        asset_digest = asset_dir.name
+        try:
+            existing = self._asset.get_by_digest(asset_digest)
+        except MissingAssetError:
+            existing = None
+        self._refuse_linked(asset_dir, existing)
+        if asset_dir.is_symlink():
+            asset_dir.unlink()  # no row: a killed command left it
+        elif asset_dir.exists():
             logger.info(f"Asset directory already exists: {asset_dir}")
-            try:
-                existing_row = self._asset.get_by_digest(asset_digest)
-            except MissingAssetError:
-                existing_row = None
-            if existing_row is None or existing_row.path is None:
+            if existing is None or existing.path is None:
                 # Debris from a pull killed between extraction and commit.
                 logger.warning(
-                    f"Reclaiming an orphaned asset directory with no catalog entry: {asset_dir}"
+                    f"Replacing an orphaned asset directory with no catalog entry: {asset_dir}"
                 )
-                shutil.rmtree(asset_dir)
-            elif options.force is False:
+            # Never a bare prompt: server and worker pulls have no terminal.
+            elif options.force is False or (
+                options.force is None
+                and not resolve_confirmer(options.confirm)(f"Replace existing {asset_dir}?")
+            ):
                 raise PullSkipped(_KEPT_EXISTING.format(bundle_name))
-            elif options.force is None:
-                # Never a bare prompt: server and worker pulls have no terminal.
-                if not resolve_confirmer(options.confirm)(f"Replace existing {asset_dir}?"):
-                    raise PullSkipped(_KEPT_EXISTING.format(bundle_name))
-                else:
-                    logger.debug(f"Overwriting: {asset_dir}")
-                    shutil.rmtree(asset_dir)
-            else:
-                logger.debug(f"Overwriting: {asset_dir}")
-                shutil.rmtree(asset_dir)
+
+        if not options.force or not self._asset.exists(
+            genome_digest=genome_digest, asset_group_name=asset_group_name, asset_name=asset_name
+        ):
+            return None
+        held = self._asset.get(
+            genome_digest=genome_digest, asset_group_name=asset_group_name, asset_name=asset_name
+        )
+        if held.digest == asset_digest:
+            return None
+        self._refuse_linked(asset_dir.with_name(held.digest), held)
+        if held.name != asset_name:
+            raise PullFailedError(
+                f"Can't replace '{bundle_name}': its files are also known as '{held.name}', "
+                f"and would be lost under that name too. Remove or rename one of them first."
+            )
+        children = self._asset.get_by_digest(held.digest, with_links=True).children
+        if children:
+            raise PullFailedError(
+                f"Can't replace '{bundle_name}': other assets were built from it. Remove them "
+                f"first: {', '.join(c.registry_path for c in children)}"
+            )
+        return held
+
+    @staticmethod
+    def _refuse_linked(content_dir: Path, existing: "Asset | None") -> None:
+        """``check_not_linked``, as a failed pull."""
+        try:
+            check_not_linked(content_dir, existing)
+        except ValueError as e:
+            raise PullFailedError(str(e)) from None
 
     def _download_staged(
         self,
@@ -889,12 +928,10 @@ class AssetPuller(ResourceManager):
         server_url: str,
         asset_digest: str,
         declared_modes: list[str],
-        genome_digest: GenomeDigest,
         asset_group_name: str,
         asset_name: str,
         asset_dir: Path,
         bundle_name: str,
-        txn: PullTransaction,
         options: PullOptions,
     ) -> None:
         """
@@ -902,7 +939,8 @@ class AssetPuller(ResourceManager):
 
         Raises:
             ServerCannotServe: Nothing downloadable is staged on this server.
-            PullFailedError: The asset is metadata-only, or staging is ambiguous.
+            PullFailedError: The asset is metadata-only, staging is ambiguous, or
+                the archive does not hold the asset.
         """
         try:
             staged_items = client.staged_asset.list(params={"asset_digest": asset_digest})
@@ -922,16 +960,16 @@ class AssetPuller(ResourceManager):
                 client=client,
                 staged_asset_metadata=archive_records[0],
                 asset_digest=asset_digest,
-                genome_digest=genome_digest,
                 asset_group_name=asset_group_name,
                 asset_name=asset_name,
                 asset_dir=asset_dir,
                 bundle_name=bundle_name,
-                txn=txn,
                 options=options,
             )
+            if not asset_dir.is_dir():
+                raise PullFailedError(f"The archive of '{bundle_name}' does not hold its folder.")
         elif file_records:
-            self._pull_file_mode(client, asset_digest, asset_dir, bundle_name, txn)
+            self._pull_file_mode(client, asset_digest, asset_dir, bundle_name)
         elif declared_modes == ["none"]:
             raise PullFailedError(
                 f"Asset '{bundle_name}' is metadata-only (serving_modes=['none']). "
@@ -1095,10 +1133,12 @@ class AssetPuller(ResourceManager):
         asset_dir: Path,
         meta: PulledAssetMetadata,
         genome_attrs: dict,
+        replaces: "Asset | None" = None,
     ):
         """
         Register a downloaded asset: colocation symlinks, fasta genome init,
-        catalog write, extra names, default asset, and parent links.
+        catalog write, extra names, default asset, and parent links. ``replaces``
+        is removed in the same commit that adds the asset.
 
         Must be called inside the PullTransaction.
         """
@@ -1150,6 +1190,7 @@ class AssetPuller(ResourceManager):
             digest=asset_digest,
             custom_seek_keys=meta.seek_keys,
             build_provenance=_provenance_from_server(asset_names, asset_name),
+            replaces=replaces,
         )
 
         # Adopt the server's other names; a conflicting one is skipped with a warning.
@@ -1189,12 +1230,10 @@ class AssetPuller(ResourceManager):
         client: "RefgenieserverClient",
         staged_asset_metadata: dict,
         asset_digest: str,
-        genome_digest: GenomeDigest,
         asset_group_name: str,
         asset_name: str,
         asset_dir: Path,
         bundle_name: str,
-        txn: PullTransaction,
         options: PullOptions,
     ) -> None:
         """Pull an asset by downloading its archive tarball.
@@ -1203,12 +1242,10 @@ class AssetPuller(ResourceManager):
             client: The server client.
             staged_asset_metadata: Metadata dict for the StagedAsset with mode='archive'.
             asset_digest: The digest of the asset.
-            genome_digest: The digest of the genome.
             asset_group_name: The name of the asset group.
             asset_name: The name of the asset.
             asset_dir: Local directory where asset files will be extracted.
             bundle_name: Human-readable asset identifier for logging.
-            txn: The PullTransaction for rollback tracking.
             options: How to treat large archives.
         """
         if not should_pull_large_archive(
@@ -1227,12 +1264,6 @@ class AssetPuller(ResourceManager):
         # and untar into its parent.
         tardir = asset_dir.parent
         tarpath = tardir / f"{asset_group_name}__{asset_name}.tgz"
-
-        tardir_existed = tardir.exists()
-        if not tardir_existed:
-            logger.debug(f"Creating directory: {tardir}")
-            tardir.mkdir(parents=True, exist_ok=True)
-            txn.track_directory(tardir)
 
         # The download removes its own ``.part`` file on the guard's SystemExit.
         with sigint_guard(f"The download was interrupted: {tarpath}"):
@@ -1267,7 +1298,6 @@ class AssetPuller(ResourceManager):
         asset_digest: str,
         asset_dir: Path,
         bundle_name: str,
-        txn: PullTransaction,
     ) -> None:
         """Pull an asset by downloading individual files from the file-level endpoint.
 
@@ -1278,7 +1308,6 @@ class AssetPuller(ResourceManager):
             asset_digest: The digest of the asset.
             asset_dir: Local directory to download files into.
             bundle_name: Human-readable asset identifier for logging.
-            txn: The PullTransaction for rollback tracking.
         """
         file_list = client.asset.files(asset_digest)
         if not file_list:
@@ -1288,9 +1317,7 @@ class AssetPuller(ResourceManager):
 
         logger.info(f"Downloading {len(file_list)} file(s) for '{bundle_name}'")
 
-        if not asset_dir.exists():
-            asset_dir.mkdir(parents=True, exist_ok=True)
-            txn.track_directory(asset_dir)
+        asset_dir.mkdir(parents=True, exist_ok=True)
 
         for file_path in file_list:
             output_path = asset_dir / file_path

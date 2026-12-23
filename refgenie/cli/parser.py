@@ -8,9 +8,10 @@ from refgenie.cli.commands.asset import AssetParser
 from refgenie.cli.commands.asset_class import AssetClassParser
 from refgenie.cli.commands.build import BuildModel
 from refgenie.cli.commands.config import ConfigParser
-from refgenie.cli.commands.curate import InsertModel, RemoveModel, RenameModel
+from refgenie.cli.commands.curate import InsertModel, MoveModel, RemoveModel, RenameModel
 from refgenie.cli.commands.data_channel import DataChannelParser
 from refgenie.cli.commands.database import InitModel, PurgeModel
+from refgenie.cli.commands.feedback import FeedbackModel
 from refgenie.cli.commands.generate import GenerateParser
 from refgenie.cli.commands.genome import GenomeParser
 from refgenie.cli.commands.getseq import GetseqModel
@@ -67,6 +68,7 @@ class TopLevelParser(BaseSettings):
     seekr: CliSubCommand[SeekrModel] = Field(description=SUBPARSER_MESSAGES["seekr"])
     remove: CliSubCommand[RemoveModel] = Field(description=SUBPARSER_MESSAGES["remove"])
     rename: CliSubCommand[RenameModel] = Field(description=SUBPARSER_MESSAGES["rename"])
+    move: CliSubCommand[MoveModel] = Field(description=SUBPARSER_MESSAGES["move"])
     id: CliSubCommand[IdModel] = Field(description=SUBPARSER_MESSAGES["id"])
     add: CliSubCommand[InsertModel] = Field(description=SUBPARSER_MESSAGES["add"])
     getseq: CliSubCommand[GetseqModel] = Field(description=SUBPARSER_MESSAGES["getseq"])
@@ -76,6 +78,8 @@ class TopLevelParser(BaseSettings):
     populate: CliSubCommand[PopulateModel] = Field(description=SUBPARSER_MESSAGES["populate"])
     populater: CliSubCommand[PopulaterModel] = Field(description=SUBPARSER_MESSAGES["populater"])
     mirror: CliSubCommand[MirrorModel] = Field(description=SUBPARSER_MESSAGES["mirror"])
+
+    feedback: CliSubCommand[FeedbackModel] = Field(description=SUBPARSER_MESSAGES["feedback"])
 
     # Build command
     build: CliSubCommand[BuildModel] = Field(description=SUBPARSER_MESSAGES["build"])

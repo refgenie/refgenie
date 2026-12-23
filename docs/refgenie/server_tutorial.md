@@ -7,7 +7,7 @@ This page walks through the steps. For flags, endpoints and environment variable
 ## 1. Install
 
 ```bash
-pip install "refgenie[server]>=1.0.0a3"
+pip install "refgenie[server]>=1.0.0a4"
 ```
 
 ## 2. Build and stage assets
@@ -43,7 +43,7 @@ refgenie pull hg38/fasta
 
 For a server other people rely on:
 
-- **Use PostgreSQL** instead of the default SQLite database. See [Database backends](database.md).
+- **Use PostgreSQL** instead of the default SQLite database. The `server` extra includes the PostgreSQL driver. See [Database backends](database.md).
 - **Put it behind a reverse proxy** such as nginx with HTTPS. Do not use `--reload` in production.
 - **Host files on cloud storage.** Push staged assets to an S3 bucket or web server with `refgenie push`. When an asset has been pushed to an `http` or `https` remote, the server sends download requests there instead of serving the file itself. See [Configure remote storage](remotes.md) and [Remotes on a server](server/remotes.md).
 - **Serve data channels.** The server re-serves the data channels listed in its config file, so clients can get recipes and asset classes from it. See [Serve data channels](server/data_channels.md).
@@ -74,7 +74,7 @@ Point it at the database you built and staged into, or have it import a publishe
 
 ## Troubleshooting
 
-- **The server will not start.** Install the extras with `pip install "refgenie[server]>=1.0.0a3"`, check that the port is free, and check your database config.
+- **The server will not start.** Install the extras with `pip install "refgenie[server]>=1.0.0a4"`, check that the port is free, and check your database config.
 - **Assets do not show up.** Check that they are staged (`refgenie stage list`) and that the server uses the same database and stage folder you staged into.
 - **Downloads fail.** Check that the staged files exist in the stage folder, or that the asset was pushed to the remote. The server log names the missing path.
 

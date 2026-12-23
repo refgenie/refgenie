@@ -5,7 +5,7 @@ import pathlib
 
 import pytest
 from sqlalchemy import create_engine
-from sqlmodel import SQLModel, select
+from sqlmodel import Session, SQLModel, select
 
 from refgenie import Refgenie
 from refgenie.const import TARGET_ALEMBIC_VERSION
@@ -13,6 +13,8 @@ from refgenie.db.tables import (
     AlembicVersion,
     Alias,
     Asset,
+    AssetGroup,
+    Configuration,
     Genome,
     Remote,
     RemoteAssetLink,
@@ -402,8 +404,8 @@ NOTHING_ABSENT = {"genome": [], "alias": [], "store": [], "kept_genome": []}
 
 
 class TestCatalogPrune:
-    """Import never deletes genomes or assets; ``catalog-prune`` removes what the
-    artifact no longer has."""
+    """``catalog-prune`` removes what the artifact no longer has. Import also
+    prunes, through the same code."""
 
     def test_prune_removes_retracted_asset(self, tmp_path, artifacts):
         from refgenie.db.tables import AssetGroup, AssetName
@@ -592,6 +594,10 @@ def pushed(tmp_path_factory, fixtures_path):
     """
     tmp_path = tmp_path_factory.mktemp("pushed")
     r, genome_digest, asset = _pushed_node(tmp_path, fixtures_path)
+    with Session(r.database_engine) as session:  # folders of the build node
+        session.get(Asset, asset.digest).external_path = "/nas/private"
+        session.get(Asset, asset.digest).asset_group.storage_folder = "/nas/groups"
+        session.commit()
     dest = tmp_path / "publish.sqlite"
     summary = export_publish_catalog(r, dest, HTTPS_PREFIX, **CATALOG_STORE)
     assert (summary["genome"], summary["asset"]) == (1, 1)
@@ -613,7 +619,9 @@ class TestExport:
             # only the pushed (archive) pair survives; local path stripped
             assets = c.execute(select(Asset.__table__)).all()
             assert [a.digest for a in assets] == [asset.digest]
-            assert assets[0].path is None
+            assert assets[0].path is None and assets[0].external_path is None
+            groups = c.execute(select(AssetGroup.__table__)).all()
+            assert [g.storage_folder for g in groups] == [None]
             staged = c.execute(select(StagedAsset.__table__)).all()
             assert [(s.asset_digest, s.mode) for s in staged] == [(asset.digest, "archive")]
             assert staged[0].download_count == 0
@@ -712,6 +720,14 @@ class TestImport:
         # serves DB-backed seqcol and lists every genome.
         with eng.begin() as conn:
             conn.execute(Store.__table__.update().values(enabled=False))
+            # The import names the build node's genome folder, which a server on
+            # another machine does not have. Here it is on this one, and another
+            # setup's, so give the server its own back.
+            conn.execute(
+                Configuration.__table__.update().values(
+                    genome_folder=str(tmp_path / "server_genomes")
+                )
+            )
 
         with make_server_client(rgc) as client:
             resp = client.get("/v4/genomes")

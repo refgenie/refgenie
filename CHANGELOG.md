@@ -7,6 +7,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0a4] - 2026-12-23
+
+### Added
+
+- `refgenie add --link` registers a folder that stays where it is, such as on a
+  shared drive. Refgenie never changes or deletes its files, and `refgenie list`
+  and the dashboard mark it as external.
+- `refgenie move hg38/bowtie2_index --to /mnt/nas/refgenie` keeps an asset
+  group's files on another drive, and `--to genome-folder` brings them back.
+  `refgenie pull --to` puts a new asset group there directly. Paths from `seek`
+  do not change.
+- `refgenie list` marks assets `offline` while their drive cannot be reached.
+  `refgenie remove --drop-offline` removes such an asset for a drive that is
+  gone for good.
+- Each refgenie setup (one database) has a random ID, and marks the genome
+  folder and its folders on other drives with a `refgenie-folder.yaml` file. A
+  setup refuses a folder that another one marked, so two setups never share
+  files by mistake. `refgenie init --take-over` claims the genome folder of a
+  setup whose database is gone.
+- A server with `TELLTALE_DB_URL` set takes feedback notes (the web UI's Send
+  feedback button, `refgenie feedback`, and an MCP `send_feedback` tool) and
+  records errors, dead ends and slow requests. See the server reference.
+
+### Changed
+
+- Requires gtars 0.12.0 or later.
+
+- A plain install no longer includes the PostgreSQL driver or refget. Install
+  `refgenie[postgres]` for a PostgreSQL catalog; `refgenie[server]` includes
+  both.
+
+- `refgenie list --json` (and `listr --json`) now gives each asset as an
+  object, such as `{"asset": "fasta:default", "missing": false}`, not a bare
+  string. Local assets also have `offline`, `external_path` and
+  `storage_folder`. `rgc.asset.list_all()` returns an `AssetListing` with named
+  fields, such as `assets`, `aliases` and `missing` (the assets whose files are
+  gone). Read them by name.
+
+- The database gets three new columns. The first command after the update adds
+  them. If several machines share a database, update refgenie on all of them
+  together: an older refgenie cannot open it after that. A server imports only a
+  catalog exported by the same version.
+
+- `refgenie stage add` refuses an asset whose files are links to a place outside
+  the genome folder. It used to make an archive without the files.
+
+### Fixed
+
+- `refgenie add` no longer moves or deletes a folder outside the genome folder.
+  It refuses the folder and says what to do. It also refuses a folder that holds
+  symlinks (two such folders could pass for the same asset) and refgenie's own
+  folders.
+- `refgenie pull` downloads and unpacks to a temporary folder first. A
+  `pull --force` that fails or is stopped keeps the old files, and one on an
+  asset that others were built from repairs it. It used to delete the files and
+  then fail.
+- Renaming an asset or adding a genome alias while the files cannot be reached
+  now fails. It used to leave the new name broken.
+- `refgenie init -c genome_config.yaml` from the 0.x docs now says that there is
+  no config file, and to set `REFGENIE_HOME_PATH`
+  ([#309](https://github.com/refgenie/refgenie/issues/309)).
+- `refgenie build` with an unknown recipe now says to sync a data channel
+  when no recipes are registered, even after a pull or an upgrade has added
+  asset classes.
+- Passing a genome digest where an alias goes (`refgenie seek <digest>/fasta`,
+  `refgenie list -g <digest>`) now says to use `--genome-digest`.
+- `refgenie list` and the `refgenie dash` asset tables no longer show an asset
+  whose folder was deleted by hand as if it were usable. It stays listed,
+  marked missing, with a hint to remove it, then build or pull it again.
+- Importing refgenie no longer changes Python's logging setup. Looper, which
+  imports the refgenie hook, stopped printing its own progress after the first
+  sample. Only the `refgenie` and `refgenie-mcp` commands and the server set up
+  logging now.
+- A database config path that is empty, or still names an unset variable, now
+  counts as unset. The looper hook no longer creates a file named
+  `$REFGENIE_DB_CONFIG_PATH` in the working folder when the pipeline interface
+  sets `refgenie_db_config: "${REFGENIE_DB_CONFIG_PATH}"` (as PEPATAC does) and
+  that variable is unset.
+
 ## [1.0.0a3] - 2026-11-17
 
 ### Added

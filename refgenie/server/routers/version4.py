@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.responses import FileResponse, RedirectResponse
 
 from refgenie.core import Refgenie
+from refgenie.server import telltale_hooks
 from refgenie.server.dependencies import get_refgenie
 from refgenie.server.pagination import PageParams, PageResponse, get_page_params, respond
 from refgenie.server.routers.helpers import (
@@ -86,6 +87,9 @@ def download_archive(
     logger.debug(f"Serving archive {asset_digest} from local path: {tarball_path}")
     if not tarball_path.is_file():
         logger.exception(f"Archive file not found at path: {tarball_path}")
+        telltale_hooks.server_error(
+            "asset_file_missing", detail={"mode": "archive"}, entity=("asset", asset_digest)
+        )
         raise HTTPException(status_code=404, detail=f"Archive file not found for {asset_digest}")
 
     return FileResponse(
@@ -120,6 +124,9 @@ def download_asset_file(
 
     if not local_file_path.is_file():
         logger.error(f"File not found at path: {local_file_path}")
+        telltale_hooks.server_error(
+            "asset_file_missing", detail={"mode": "file"}, entity=("asset", asset_digest)
+        )
         raise HTTPException(status_code=404, detail=f"File not found on disk: {file_path}")
 
     return FileResponse(

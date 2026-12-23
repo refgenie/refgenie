@@ -101,6 +101,8 @@ def handle_alias_set(cmd, refgenie) -> None:
             )
         logger.warning(f"--force: genome {digest} does not exist; creating a dangling alias.")
     if cmd.reset:
+        # Checked before the old aliases go: the new ones could not be set either.
+        refgenie.asset.tree.require_genome_reachable(digest)
         for alias in refgenie.alias.get_for_genome(genome_digest=digest):
             refgenie.alias.remove(alias)
     for alias in cmd.aliases:

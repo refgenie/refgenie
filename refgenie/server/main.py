@@ -13,6 +13,7 @@ from pathlib import Path
 
 from refgenie.const import API_VERSION
 from refgenie.core import Refgenie
+from refgenie.logger import configure_logging
 from refgenie.server.collections import load_collections_from_env
 from refgenie.server.const import (
     ALL_VERSIONS,
@@ -91,6 +92,8 @@ def _capabilities(mode: AppMode) -> dict[str, bool]:
     ``recipes_write`` and ``asset_classes_write`` are always false: they take a
     server-side path or URL, so they stay CLI-only.
     """
+    from refgenie.server import telltale_hooks
+
     is_local = mode == APP_MODE_LOCAL
     return {
         "pull": is_local,
@@ -110,6 +113,7 @@ def _capabilities(mode: AppMode) -> dict[str, bool]:
         "seqcol": not is_local,
         "drs": not is_local,
         "local_files": is_local,
+        "feedback": not is_local and telltale_hooks.takes_feedback(),
     }
 
 
@@ -208,6 +212,10 @@ def _mount_mcp(app: FastAPI, rg: Refgenie) -> None:
     from refgenie.mcp.tools import set_refgenie as set_mcp_refgenie
 
     set_mcp_refgenie(rg, public_url=REFGENIE_PUBLIC_URL)
+    from refgenie.mcp.tools import _PARAMS as mcp_params
+    from refgenie.server import telltale_hooks
+
+    telltale_hooks.register_mcp_feedback(mcp_server, mcp_params)
     # The default DNS-rebinding guard rejects every non-loopback Host; this API is public.
     mcp_app = mcp_server.streamable_http_app(
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False)
@@ -236,9 +244,10 @@ def create_app(
 
     Args:
         mode: ``"server"`` (default) or ``"local"``.
-        root_path: URL prefix for sub-path mounting (e.g. "/refgenie").
-            Passed to FastAPI(root_path=...) and used to rewrite the SPA's
-            ``<base href>`` so a sub-path deployment needs no frontend rebuild.
+        root_path: URL prefix for sub-path mounting (e.g. "/refgenie"). Rewrites
+            the SPA's ``<base href>``, so a sub-path deployment needs no frontend
+            rebuild, and is reported in ``/service-info``. Start the ASGI server
+            with the same prefix (``uvicorn --root-path``) so request URLs use it.
         refgenie_instance: Optional pre-built Refgenie instance. If provided,
             it is used instead of creating a new one (useful for testing).
         web_dist: Optional path to a built web UI bundle, overriding the
@@ -349,7 +358,6 @@ def create_app(
         lifespan=local_lifespan if is_local else server_lifespan,
         openapi_tags=LOCAL_TAGS_METADATA if is_local else SERVER_TAGS_METADATA,
         swagger_ui_parameters={"docExpansion": "none", "defaultModelsExpandDepth": 0},
-        root_path=root_path,
         dependencies=[Depends(reject_nul_bytes)],
     )
     app.state.mode = mode
@@ -364,6 +372,11 @@ def create_app(
 
     if not is_local:
         app.add_middleware(EndpointHitCounterMiddleware)
+        # Server mode only; on when TELLTALE_DB_URL is set. Before the routers,
+        # so its /v4/feedback route is registered ahead of the SPA catch-all.
+        from refgenie.server import telltale_hooks
+
+        telltale_hooks.install(app)
 
     if is_local:
         from refgenie.server.errors import install_error_handlers
@@ -440,13 +453,14 @@ def create_app(
         _mount_mcp(app, rg)
 
     # Last: the SPA catch-all.
-    mount_spa(app, web_dist, shell=is_local)
+    mount_spa(app, web_dist, shell=is_local, root_path=root_path)
 
     return app
 
 
 def create_local_app() -> FastAPI:
     """Factory entry point: uvicorn refgenie.server.main:create_local_app --factory"""
+    configure_logging()
     return create_app(mode=APP_MODE_LOCAL)
 
 
@@ -454,9 +468,11 @@ def __getattr__(name: str):
     """Build the module-level server app on first access.
 
     Lazy because server mode needs the ``server`` extra, which ``refgenie dash``
-    installs lack.
+    installs lack. It is uvicorn's entry point (``refgenie.server.main:app``),
+    so it also sets up logging.
     """
     if name == "app":
+        configure_logging()
         application = create_app()
         globals()["app"] = application
         return application

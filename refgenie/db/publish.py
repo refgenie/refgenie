@@ -79,7 +79,10 @@ _REMAP_FKS = {
     "assetname": {"asset_group_id": "assetgroup"},
 }
 # Server-owned columns an import must never overwrite on an existing row.
-_PRESERVE = {"stagedasset": ("download_count",), "configuration": ("plugin_settings",)}
+_PRESERVE = {
+    "stagedasset": ("download_count",),
+    "configuration": ("plugin_settings", "setup_id"),
+}
 
 
 #: Tables the import rewrites instead of upserting, so a name removed upstream

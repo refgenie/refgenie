@@ -24,6 +24,8 @@ export interface Capabilities {
   drs: boolean;
   /** View and download asset files from disk (`/v1/files`). Never true via the bridge. */
   local_files: boolean;
+  /** Takes feedback notes and browser error reports (telltale is on). */
+  feedback: boolean;
 }
 
 export type CapabilityKey = keyof Capabilities;
@@ -46,6 +48,7 @@ export const CAPABILITY_KEYS: readonly CapabilityKey[] = [
   'seqcol',
   'drs',
   'local_files',
+  'feedback',
 ] as const;
 
 export interface WebUiBuildInfo {

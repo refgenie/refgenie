@@ -6,6 +6,8 @@ import { FileSize } from '../common/FileSize';
 import { DeleteAssetButton } from '../actions/DeleteAssetButton';
 import { BridgePullButton } from '../bridge/BridgePullButton';
 import { ServingModeBadges } from '../assets/ServingModeBadges';
+import { ExternalBadge } from '../assets/ExternalBadge';
+import { FilesMissingBadge } from '../assets/FilesMissingBadge';
 import { archiveDownloadUrl } from '../../services/resources/serverInfo';
 import { useApiClient } from '../../hooks/useApiClient';
 import { useCapability } from '../../hooks/useCapability';
@@ -57,15 +59,20 @@ export function GenomeAssetTable({
     {
       key: 'name',
       header: 'Asset',
-      render: ({ asset }) =>
-        asset.digest ? (
-          <ScopedLink className="rg-link font-medium" to={`/assets/${asset.digest}`}>
-            {asset.asset_group_name ? `${asset.asset_group_name}:` : ''}
-            {asset.name}
-          </ScopedLink>
-        ) : (
-          <span>{asset.name}</span>
-        ),
+      render: ({ asset }) => (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {asset.digest ? (
+            <ScopedLink className="rg-link font-medium" to={`/assets/${asset.digest}`}>
+              {asset.asset_group_name ? `${asset.asset_group_name}:` : ''}
+              {asset.name}
+            </ScopedLink>
+          ) : (
+            <span>{asset.name}</span>
+          )}
+          <FilesMissingBadge present={asset.files_present} />
+          <ExternalBadge external={asset.external} />
+        </span>
+      ),
     },
     {
       key: 'description',

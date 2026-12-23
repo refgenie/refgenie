@@ -4,6 +4,7 @@ Delete handlers resolve the paths a delete makes obsolete while the row still
 exists, and queue them in ``refgenie.db.cleanup`` to run after commit.
 """
 
+import os
 from pathlib import Path
 
 from sqlalchemy import Connection, event, func
@@ -14,6 +15,7 @@ from refgenie.db.cleanup import (
     discard_pending_cleanups,
     enqueue_callable,
     enqueue_path_removal,
+    remove_group_link,
     run_pending_cleanups,
 )
 from refgenie.db.tables import (
@@ -39,6 +41,15 @@ def _genome_folder(connection: Connection) -> str:
     ).scalar_one()
 
 
+def _setup_id(connection: Connection) -> str:
+    """This setup's ID, from the newest Configuration row."""
+    return connection.execute(
+        select(Configuration.setup_id).where(
+            Configuration.id == select(func.max(Configuration.id)).scalar_subquery()
+        )
+    ).scalar_one()
+
+
 _events_registered = False
 
 
@@ -49,6 +60,7 @@ def register_events():
         return
 
     event.listen(Asset, "before_delete", _asset_before_delete_handler)
+    event.listen(AssetGroup, "before_delete", _asset_group_before_delete_handler)
     event.listen(Alias, "before_delete", _alias_before_delete_handler)
     event.listen(StagedAsset, "before_delete", _staged_asset_before_delete_handler)
     event.listen(SeekKey, "before_insert", _seek_key_before_insert_handler)
@@ -83,13 +95,26 @@ def _asset_before_delete_handler(_, connection: Connection, target: Asset):
     """
     genome_folder = _genome_folder(connection)
     content_dir = Path(genome_folder) / target.path
-    if not content_dir.exists():
+    # lexists: a link to an external folder is removed even when that folder is
+    # unreachable. The removal unlinks it and never follows it.
+    if not os.path.lexists(content_dir):
         logger.warning(
             f"Asset directory does not exist, but proceeding with deletion: {content_dir}"
         )
         return
     logger.info(f"Queued asset files for removal after commit: {content_dir}")
     enqueue_path_removal(target, content_dir, "tree")
+
+
+def _asset_group_before_delete_handler(_, connection: Connection, target: AssetGroup):
+    """
+    Queue the link to a group kept on another drive, and its empty folder, for
+    removal after the commit. Its assets are deleted, and queued, before it.
+    """
+    if target.storage_folder:
+        link = Path(_genome_folder(connection)) / "data" / target.genome_digest / target.name
+        setup_id = _setup_id(connection)
+        enqueue_callable(target, lambda: remove_group_link(link, setup_id))
 
 
 def _alias_before_delete_handler(_, connection: Connection, target: Alias):

@@ -1,5 +1,8 @@
 """The `pull` and `mirror` commands: models and handlers."""
 
+import os
+from pathlib import Path
+
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 from pydantic_settings import CliPositionalArg
 
@@ -114,6 +117,12 @@ class PullModel(LargeArchiveFlags):
         description="Pull a specific asset type across the specified genomes (e.g. --asset fasta).",
         validation_alias=AliasChoices("asset"),
     )
+    to: str | None = Field(
+        default=None,
+        description="An existing folder on another drive to keep the asset group in. "
+        "Only for a group you have no files of yet; to move one, use 'refgenie move'.",
+        validation_alias=AliasChoices("to"),
+    )
     init: bool = Field(
         default=False,
         description="Register genome(s), named with -g or --genome-digest, without "
@@ -159,6 +168,8 @@ def handle_pull(cmd, refgenie) -> None:
     asset_registry_paths = cmd.asset_registry_paths
     force_large = cmd.resolve_force_large()
 
+    if cmd.to and (cmd.init or cmd.all or cmd.asset or not asset_registry_paths):
+        fail("--to needs asset paths: refgenie pull hg38/bowtie2_index --to <folder>")
     if cmd.init:
         from refgenie.exceptions import PullFailedError
 
@@ -200,9 +211,11 @@ def handle_pull(cmd, refgenie) -> None:
     elif asset_registry_paths:
         from refgenie.exceptions import (
             AssetExistsError,
+            AssetGroupBusyError,
             MissingAssetClassError,
             MissingRecipeError,
             PullFailedError,
+            StorageOfflineError,
         )
 
         parsed_asset_registry_paths = [
@@ -223,7 +236,11 @@ def handle_pull(cmd, refgenie) -> None:
                     force=cmd.force or None,
                     force_large=force_large,
                     size_cutoff=cmd.size_cutoff,
+                    to=Path(os.path.abspath(cmd.to)) if cmd.to else None,
                 )
+            except (StorageOfflineError, AssetGroupBusyError, ValueError) as e:
+                logger.error(str(e))
+                return EXIT_GENERAL_ERROR
             except AssetExistsError as e:
                 logger.error(f"{e}. Use --force to overwrite.")
                 return EXIT_GENERAL_ERROR

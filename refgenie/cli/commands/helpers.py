@@ -154,6 +154,14 @@ def genome_digests_from(
     ]
 
 
+def digest_given_as_alias_hint(refgenie, e) -> str | None:
+    """A hint when a "missing alias" is really a local genome digest, else None."""
+    alias = getattr(e, "alias", None)
+    if alias and refgenie.genome.exists(alias):
+        return f"'{alias}' is a genome digest, not an alias. Pass it with --genome-digest {alias}."
+    return None
+
+
 def note(msg: str) -> None:
     """Tell the user something on stderr: a result or hint that must show at any log level."""
     sys.stdout.flush()  # so a hint about a printed result shows after it, even when piped
@@ -188,12 +196,14 @@ def data_channel_hint(retry_command: str | None = None) -> str:
 
 
 def no_data_channel_synced(refgenie) -> bool:
-    """True when no recipes or asset classes are registered at all.
+    """True when no recipes are registered at all.
 
     Used to decide whether a missing recipe or asset class means "sync a data
-    channel" rather than "that name does not exist".
+    channel" rather than "that name does not exist". Recipes only arrive from a
+    data channel or `recipe add`; asset classes also arrive with pulls and
+    legacy upgrades, so they say nothing about whether a channel was synced.
     """
-    return not any(refgenie.recipe.list_all()) and not any(refgenie.asset_class.list_all())
+    return not any(refgenie.recipe.list_all())
 
 
 def resolve_transient_servers(cmd, refgenie) -> list[str] | None:
@@ -218,7 +228,7 @@ def _close_matches(refgenie, parsed) -> list[str]:
 
     try:
         digest = refgenie.alias.resolve(parsed.genome)
-        listing, _ = refgenie.asset.list_all(genome_digests=[digest], include_seek_keys=True)
+        listing = refgenie.asset.list_all(genome_digests=[digest], include_seek_keys=True).assets
     except RefgenieError:
         return []
     keys = {p.split(":")[0] for p in listing.get(digest, [])}
@@ -268,7 +278,9 @@ def _lookup_one(
         MissingSeekKeyError,
     ) as e:
         logger.error(f"{raw}: {e}")
-        if pull_hint and not genome_digest:
+        if isinstance(e, MissingAliasError) and (hint := digest_given_as_alias_hint(refgenie, e)):
+            note(hint)
+        elif pull_hint and not genome_digest:
             if close := _close_matches(refgenie, parsed):
                 note("Did you mean: " + ", ".join(close) + "?")
             elif not isinstance(e, MissingSeekKeyError):

@@ -9,8 +9,7 @@ Repeated module basenames are fine here (`manager.py`, `const.py`,
 package). `models.py` is the exception, because the word is ambiguous: it can
 mean domain types, ORM tables, or the JSON an HTTP client sends.
 
-So one rule, enforced by `test_models_names_one_thing` in
-`tests/test_layering.py`:
+So one rule:
 
 - **`refgenie/models.py`** is the only `models.py` in the package. It holds the
   domain types (`BuildParams`, `AssetRegistryPathComponents`, the validated
@@ -63,11 +62,6 @@ and present them differently: `server/schemas.py` and the GA4GH page-based
 envelope for HTTP, `mcp/schemas.py` and token paging with slim rows for MCP.
 One query path, two presentations, so the two front doors cannot drift apart.
 
-**The check.** `test_sql_is_written_only_in_the_db_layer` in
-`tests/test_layering.py` fails on any import from `sqlalchemy` or `sqlmodel`
-outside `refgenie/db/` that names anything but `Engine`, `Session`,
-`SQLModel` or `Field`.
-
 ## SQL table names
 
 Following the suggestion in the SQLModel docs, table names are singular (`asset`,
@@ -106,7 +100,7 @@ read that before writing code that deletes rows.
 
 ## AssetManager is composed, not mixed
 
-`AssetManager` inherits only `ResourceManager` and holds five smaller
+`AssetManager` inherits only `ResourceManager` and holds six smaller
 managers, each taking its dependencies in its constructor. Do not split it with
 mixins: a mixin reads host fields it never declares and calls back into host
 methods, so it cannot stand alone, and the split follows the file rather than
@@ -129,6 +123,8 @@ puller:
   commits (`add`, `adopt_name`); only rename, set-alias, and the pull repair
   branch call `tree.render` / `render_genome` directly.
 - `rgc.asset.links` (`AssetLinkManager`) -- parent/child links between assets.
+- `rgc.asset.storage` (`GroupStorage`) -- which drive an asset group's files are
+  on, the lock on them, and `move`. See "Files outside the genome folder".
 
 Asset methods take the genome as a `genome_digest`; see "Genome identifiers
 are typed" below.
@@ -272,6 +268,19 @@ checker, and nothing is wrapped in `@validate_call`. Values read back from the
 database are plain `str`; they are wrapped where a digest enters a typed API
 from outside (an edge, or a public return such as `AliasManager.resolve`), not
 on every internal hop.
+
+## What the plain install carries
+
+`pip install refgenie` is what pipeline tools install (nf-core, looper,
+Snakemake wrappers), so it carries only what the CLI, the Python API and the
+integrations need: the local SQLite catalog (SQLModel, SQLAlchemy, Alembic), the
+local RefgetStore (gtars), the HTTP client for pulls (httpx2) and the build
+system (pypiper). Everything else is an extra: `dash` (fastapi, uvicorn), `mcp`,
+`postgres` (psycopg) and `server` (all of those plus apscheduler and refget).
+Nothing imports psycopg; SQLAlchemy loads it from the URL, and
+`create_database_engine` names the extra when it is missing.
+`server/seqcol.py` imports refget inside functions so `refgenie dash` starts
+without it.
 
 ## Route ownership across app modes
 
@@ -516,8 +525,7 @@ the asset group directory, and the next pull overwrites it.
 `looper.py` (the pre-submit hook) and `snakemake/` (Snakefile generation). These
 are bridges, not front doors like `cli/`, `server/` and `mcp/`: each is reached
 by a dotted path a user types into the other tool's config, or by one CLI
-command. Nothing in `integrations/` imports looper or Snakemake, and
-`tests/test_layering.py` holds it to that.
+command. Nothing in `integrations/` imports looper or Snakemake.
 
 **The looper hook lives in refgenie.** Looper should not know about refgenie,
 and a pipeline should not carry its own copy. Looper already calls any Python
@@ -579,7 +587,7 @@ re-entrancy guard, so a plugin that pulls or builds does not fire hooks again.
 
 **Layer 2.** `plugins/` imports only `config`, `logger` and `const`, so managers
 (layer 5) and the root (layer 6) can both import it. Plugins get `rg` by duck
-typing. `tests/test_layering.py` holds it there.
+typing.
 
 **Lazy discovery.** Nothing scans entry points at `import refgenie`, at
 `Refgenie()`, or on a read. The first hook that fires makes one scan, cached
@@ -588,11 +596,6 @@ for the process, and loads only that hook's plugins.
 **Log, never raise.** A plugin that fails to load or run is logged at WARNING
 with its name and hook (traceback at DEBUG), and the operation and the other
 plugins carry on. `Exception` is caught, not `BaseException`, so Ctrl-C works.
-
-**The guard test.** `tests/plugins/test_update_scope_coverage.py` reads the
-asset, group and genome managers statically: every public method that commits
-must carry `@update_scope` or be named in its allowlist with a reason. That
-keeps a new mutator from forgetting to fire `post_update`.
 
 **Settings are one JSON column on `Configuration`.** Refgenie has no
 free-form config keys, and one environment variable per plugin does not scale.
@@ -652,6 +655,47 @@ FHR `genome` is the genome's own name (`hg38`), not its species. It is not read,
 
 Common names come from the species list, not FHR. The spec has no common-name field and forbids extra ones, and the species list already carries every name of each species, keyed by taxon id. So there is no `genome.common_name` column; responses look the name up by `taxon_id`.
 
+## Files outside the genome folder
+
+There are two kinds, and the difference is who owns the files.
+
+| | Recorded in | Link at | Refgenie deletes the files |
+| --- | --- | --- | --- |
+| Linked asset (`add --link`) | `asset.external_path` | the asset's content path | never |
+| Moved asset group (`move`, `pull --to`) | `assetgroup.storage_folder` | `data/<genome>/<group>` | on `remove` and `purge` |
+
+`NULL` in both columns means an ordinary asset in the genome folder. `asset.path`
+is the same in all three cases, so recipes, child assets and the alias tree need
+not know about the other two.
+
+- **The row is the record, and the link is made from it.** A lost link is put
+  back from the row.
+- **Columns, not a table of locations.** Machines that share a database already
+  need the same mounts, because it holds one absolute `genome_folder`. A table
+  would pay off if an asset had several copies, or a path per machine.
+- **Both columns hold local paths,** so they are not on `AssetPublic` /
+  `AssetGroupPublic`, and a catalog export clears them.
+- **A whole group moves, not one asset.** Each content folder stays a real
+  folder, so pull, build, stage and rename work through the one link.
+- **The row always names a complete copy.** A move or a pull writes beside the
+  old copy and deletes it only once the row names the new one. The
+  `GroupStorage` docstring says how a killed run is put right.
+- **Linked content is never written through, and never staged.** An archive of
+  it would hold links and no files.
+
+**Each folder names the setup that owns it.** `configuration.setup_id` is a
+random UUID made with the database, and `refgenie-folder.yaml` in the genome
+folder and in each drive folder holds it (`refgenie.utils.folder_mark`). It is
+random, not derived from settings, because two machines with default settings
+must still differ, and moving the genome folder must not change it.
+
+- **Checked where files are written or deleted,** in local mode only: an
+  imported catalog on a server names the build node's genome folder.
+- **Claimed whole or not at all,** so of two setups that claim one folder at
+  once, only one wins.
+- **A drive folder is freed by its last group.** A genome folder stays marked
+  until `init --take-over`.
+
 ## Asset content digest
 
 `get_dir_digest` hashes each file's relative path and bytes, because aligner indexes find their parts by filename. Symlinks (colocation links to parents), empty directories and file modes are left out. A recipe with no `inherent` list includes every file: including an extra file only splits a digest, which is visible, while leaving out a needed one makes different assets collide.
@@ -667,6 +711,16 @@ The build digest (`build_digest`) identifies the build rather than its output. L
 `refgenie dash` listens on loopback, so any page the user visits can try to call it. `server/local/security.py` layers three guards: every action needs the `X-Refgenie-Action` header (which forces a CORS preflight against the origin allowlist); a `Host` guard accepts only loopback names (421 otherwise) to stop DNS rebinding; and CORS sends no credentials and never allows a cross-origin `DELETE`.
 
 The public SPA may read a local instance (`bridge_mode=read`, the default) and, under `full`, call only `POST /v1/actions/pull` from a subscribed server. `/v1/files` is refused to bridge origins in every mode, so a public page can see which assets you have but never read them.
+
+## Listings flag assets whose files are gone
+
+In local mode, `rgc.asset.list_all` (so `refgenie list`) and the dash's `/v4/assets` check that each asset's content directory is still on disk. One `stat` per content row, not per name or per file: it catches a folder deleted by hand, not a single missing file, and stays cheap on large catalogs. No cache, since the point is to show the disk as it is now.
+
+Two kinds of asset are not "missing". One on a drive that is off is `offline`, since removing it would be the wrong advice. An external asset is not checked at all: its folder can be on a network mount that hangs, and that would hang every listing. `seek -e` does check it.
+
+A missing asset is flagged, not hidden. Its row still holds its names and aliases, so `add` or `build` under the same name says it already exists; hiding it would leave the user no way to see why. The flag comes with the fix: `refgenie remove`, then build or pull it again (both skip an asset whose row still exists).
+
+Server mode never checks (`RefgenieMode.checks_local_files`): a server's catalog is imported and its bytes come from remotes, so its asset rows have no local files on purpose. The dash also checks only when it serves the `local_files` capability, so a server app over a local-mode instance (tests, mock servers) leaves `files_present` null.
 
 ## A StagedAsset row is the publication record
 

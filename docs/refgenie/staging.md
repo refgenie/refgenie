@@ -14,6 +14,8 @@ Staging writes to the *stage folder*, in the form set by the asset class's [serv
 
 An asset class with both `file` and `archive` gets both.
 
+An asset can be staged only if refgenie holds its files. Refgenie refuses to stage an [external asset](custom_assets.md#link-files-that-must-stay-where-they-are), or one that `refgenie-upgrade --symlink` linked to a 0.x folder.
+
 ## Stage, list, and unstage
 
 ```bash

@@ -140,6 +140,19 @@ class TestWrap:
         ]
         assert argv[-5:] == ["--entrypoint", "sh", IMAGE, "-c", self.CMD]
 
+    @pytest.mark.parametrize("engine, flag", [("docker", "-v"), ("apptainer", "--bind")])
+    def test_a_read_only_folder_is_never_mounted_writable(
+        self, monkeypatch, tmp_path, engine, flag
+    ):
+        """It is a user's own folder. Not even when the command is run from it."""
+        monkeypatch.chdir(tmp_path)
+        line = wrap(
+            ContainerEngine(engine), IMAGE, "true", mounts=["/g"], read_only=[str(tmp_path)]
+        )
+        argv = shlex.split(line)
+        mounted = [argv[i + 1] for i, a in enumerate(argv) if a == flag]
+        assert [m for m in mounted if str(tmp_path) in m] == [f"{tmp_path}:{tmp_path}:ro"]
+
     def test_apptainer_binds_each_mount_and_cleans_the_environment(self):
         line = wrap(ContainerEngine.apptainer, IMAGE, self.CMD, mounts=["/g", "/g/out"])
         assert shlex.split(line) == [
