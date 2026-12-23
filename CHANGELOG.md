@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.0a4] - 2026-12-03
+## [1.0.0a4] - 2026-12-23
 
 ### Added
 
@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fields, such as `assets`, `aliases` and `missing` (the assets whose files are
   gone). Read them by name.
 
-- The database gets two new columns. The first command after the update adds
+- The database gets three new columns. The first command after the update adds
   them. If several machines share a database, update refgenie on all of them
   together: an older refgenie cannot open it after that. A server imports only a
   catalog exported by the same version.
