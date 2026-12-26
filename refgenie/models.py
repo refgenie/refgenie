@@ -35,16 +35,16 @@ def validate_string(
         The validated string.
 
     Raises:
-        AssertionError: If the input string contains any of the blacklisted characters or
+        ValueError: If the input string contains any of the blacklisted characters or
             if it contains any characters not in the whitelisted set.
     """
-    if character_whitelist is not None:
-        assert all(char in character_whitelist for char in v), (
+    if character_whitelist is not None and not all(c in character_whitelist for c in v):
+        raise ValueError(
             f"Invalid string: {v}. Strings can only contain the following characters: "
             f"{character_whitelist}"
         )
-    if character_blacklist is not None:
-        assert all(char not in character_blacklist for char in v), (
+    if character_blacklist is not None and any(c in character_blacklist for c in v):
+        raise ValueError(
             f"Invalid string: {v}. Strings cannot contain the following characters: "
             f"{character_blacklist}"
         )
@@ -56,19 +56,31 @@ validate_asset_registry_path_component = partial(
     character_blacklist=ASSET_REGISTRY_PATH_COMPONENT_CHAR_BLACKLIST,
     character_whitelist=None,
 )
-validate_asset_name = partial(
-    validate_string,
-    character_whitelist=ASSET_NAME_CHAR_WHITELIST,
-    character_blacklist=None,
-)
+_CONTENT_DIGEST_RE = re.compile(r"[0-9a-f]{64}")
+
+
+def validate_asset_name(name: str) -> str:
+    """
+    Check an asset name, and return it.
+
+    A name is also a folder name in its group's folder, next to the content
+    folders (named by digest) and refgenie's ``.tmp-`` folders, so it cannot
+    look like either.
+
+    Raises:
+        ValueError: If the name is empty, starts with '.', looks like a content
+            digest, or has a character outside ASSET_NAME_CHAR_WHITELIST.
+    """
+    if not name or name.startswith(".") or _CONTENT_DIGEST_RE.fullmatch(name):
+        raise ValueError(
+            f"'{name}' cannot be an asset name: a name cannot be empty, start with '.', "
+            f"or look like a content digest."
+        )
+    return validate_string(name, character_whitelist=ASSET_NAME_CHAR_WHITELIST)
 
 
 AssetRegistryPathComponent = Annotated[str, BeforeValidator(validate_asset_registry_path_component)]
-AssetNameStr = Annotated[
-    str,
-    BeforeValidator(validate_asset_registry_path_component),
-    BeforeValidator(validate_asset_name),
-]
+AssetNameStr = Annotated[str, BeforeValidator(validate_asset_name)]
 
 
 _GENOME_DIGEST_RE = re.compile(r"[A-Za-z0-9_-]{32}")

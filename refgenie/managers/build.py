@@ -2,6 +2,7 @@
 BuildManager - building assets from recipes with pypiper (``rgc.build``).
 """
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -27,6 +28,7 @@ from refgenie.managers.asset.colocation import (
     create_colocation_symlinks,
     get_colocation_metadata,
 )
+from refgenie.managers.asset.storage import delete
 from refgenie.managers.base import ResourceManager
 from refgenie.models import (
     AssetRegistryPathComponents,
@@ -34,6 +36,7 @@ from refgenie.models import (
     BuildParams,
     GenomeAlias,
     GenomeDigest,
+    validate_asset_name,
 )
 from refgenie.plugins.events import NULL_EVENTS, EventSink, update_scope
 from refgenie.plugins.hooks import POST_BUILD, PRE_BUILD, HookEvent
@@ -730,8 +733,8 @@ class BuildManager(ResourceManager):
         # Before the commands run: a tool's own "no such file" would not name the drive.
         self._asset.tree.require_reachable(a for a in (input_assets or {}).values() if a)
         # Not `default_asset_name`, which uses the cached probe.
-        asset_name = asset_name or build_inputs.resolve_default_asset(
-            recipe.default_asset, command_values
+        asset_name = validate_asset_name(
+            asset_name or build_inputs.resolve_default_asset(recipe.default_asset, command_values)
         )
 
         if self._asset.exists(asset_group_name, asset_name, genome_digest=genome_digest):
@@ -753,6 +756,11 @@ class BuildManager(ResourceManager):
         build_output_folder = (
             self._asset.data_folder / genome_digest / asset_group_name / asset_name
         )
+        # Scratch space: content.add moves a finished build to its digest folder, so
+        # files here are from a failed or killed build, and would end up in this one.
+        if os.path.lexists(build_output_folder):
+            logger.warning(f"Removing files left by an unfinished build: {build_output_folder}")
+            delete(build_output_folder)
         command_values.output_folder = build_output_folder
 
         if not self._run_pipeline(

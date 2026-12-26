@@ -31,7 +31,13 @@ from refgenie.managers.asset.seek_key import SeekKeyManager
 from refgenie.managers.asset.storage import GroupStorage
 from refgenie.managers.asset.tables import asset_table
 from refgenie.managers.base import ResourceManager
-from refgenie.models import AssetRegistryPathComponents, GenomeAlias, GenomeDigest, Page
+from refgenie.models import (
+    AssetRegistryPathComponents,
+    GenomeAlias,
+    GenomeDigest,
+    Page,
+    validate_asset_name,
+)
 from refgenie.plugins.events import NULL_EVENTS, EventSink, update_scope
 from refgenie.plugins.hooks import Change
 from refgenie.utils.search import Search
@@ -569,6 +575,7 @@ class AssetManager(ResourceManager):
         Raises:
             StorageOfflineError: If the asset's files are not reachable.
         """
+        validate_asset_name(new_asset_name)
         with self.storage.use(genome_digest, asset_group_name):
             self.tree.require_reachable(
                 [self.get(asset_group_name, asset_name, genome_digest=genome_digest)]

@@ -25,7 +25,7 @@ from refgenie.logger import logger
 from refgenie.managers.asset.seek_key import bind_asset_class_seek_keys
 from refgenie.managers.asset.storage import delete, link_target, place, point_link
 from refgenie.managers.base import ResourceManager
-from refgenie.models import GenomeDigest
+from refgenie.models import GenomeDigest, validate_asset_name
 from refgenie.plugins.events import NULL_EVENTS, EventSink, update_scope
 from refgenie.plugins.hooks import Change
 from refgenie.utils.digest import BuildProvenance, directory_size, get_dir_digest
@@ -288,8 +288,8 @@ class AssetContentManager(ResourceManager):
             # A build gives a recipe, and a pull or refgenie-upgrade a digest. Their
             # folders are refgenie's own, and may hold links on purpose.
             _check_user_folder(absolute_path, self._genome_folder)
-        asset_name = asset_name or self._groups.get_default(
-            asset_group_name, genome_digest=genome_digest
+        asset_name = validate_asset_name(
+            asset_name or self._groups.get_default(asset_group_name, genome_digest=genome_digest)
         )
         with self._storage.use(genome_digest, asset_group_name):
             digest, content_rel, existing = self._resolve_target(
@@ -608,6 +608,11 @@ class AssetContentManager(ResourceManager):
         its build provenance. A name taken by different content is skipped with
         a warning, so a clash never fails a pull.
         """
+        try:
+            validate_asset_name(asset_name)
+        except ValueError as e:
+            logger.warning(f"{e} Not adopting it.")
+            return
         with self._database_session as session:
             existing = queries.find_name(session, genome_digest, asset_group_name, asset_name)
             if existing is not None:

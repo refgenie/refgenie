@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A build no longer picks up files that an earlier failed or interrupted build
+  of the same asset left behind.
+- An asset name can no longer be empty, start with `.`, or look like a content
+  digest, so `refgenie build hg38/fasta:..` is refused. The name checks now
+  raise errors instead of using `assert`, which `python -O` skips.
+
 ## [1.0.0a4] - 2026-12-23
 
 ### Added

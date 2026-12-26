@@ -127,6 +127,9 @@ class TestAssetRegistryPath:
             "hg38/fasta:custo$#",
             "hg38/fasta:custom:tag",
             "hg38/fasta/test:default",
+            "hg38/fasta:..",
+            "hg38/fasta:.tmp-fasta",
+            "hg38/fasta:" + "a" * 64,
         ],
     )
     def test_invalid_tag_raises(self, asset_registry_path):
