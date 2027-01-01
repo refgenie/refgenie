@@ -614,11 +614,12 @@ class TestServerAPIEndpoints:
 
     pytestmark = pytest.mark.component
 
-    def test_healthcheck(self, server_client_minimal):
+    def test_health(self, server_client_minimal):
         client, _ = server_client_minimal
-        response = client.get("/v4/healthcheck")
-        assert response.status_code == 200
-        assert response.json()["status"] == "ok"
+        assert client.get("/health/live").json() == {"status": "UP", "checks": []}
+        ready = client.get("/health/ready")
+        assert ready.status_code == 200
+        assert ready.json() == {"status": "UP", "checks": [{"name": "database", "status": "UP"}]}
 
     def test_summary(self, server_client_minimal):
         client, _ = server_client_minimal

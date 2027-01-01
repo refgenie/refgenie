@@ -39,7 +39,7 @@ class TestServerEndpoints:
     """
 
     def test_app_boots_against_postgres(self, client):
-        assert client.get("/v4/healthcheck").json()["status"] == "ok"
+        assert client.get("/health/ready").json()["status"] == "UP"
         assert "genomes" in client.get("/v4/summary").json()
 
 
@@ -131,7 +131,7 @@ class TestStoreLoadKeepsServing:
             assert server["store"].first_request.wait(timeout=30), "the store never started loading"
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
-                for path in ("/v4/healthcheck", "/seqcol/service-info"):
+                for path in ("/health/ready", "/seqcol/service-info"):
                     start = time.monotonic()
                     resp = http.get(path)
                     latencies.append((round(time.monotonic() - start, 2), path))

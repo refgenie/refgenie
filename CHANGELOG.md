@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The server's health checks are now `GET /health/live` (the server is up)
+  and `GET /health/ready` (it can reach its database), answering 200 when up
+  and 503 when not. `GET /v4/healthcheck` is gone.
+
 ### Fixed
 
 - A build no longer picks up files that an earlier failed or interrupted build

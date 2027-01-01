@@ -169,6 +169,7 @@ _MODE_ISOLATION = [
     ("/seqcol/service-info", 200, 404),
     ("/data_channel/", 200, 404),
     ("/v4/archives", 200, 404),
+    ("/health/ready", 200, 404),
 ]
 
 

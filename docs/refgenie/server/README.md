@@ -32,7 +32,7 @@ The full list, with request and response formats, is at `/docs` (Swagger UI) and
 | `/service-info` | What this server is and which features it has |
 | `/mcp` | A read-only [MCP server](../mcp.md) for AI assistants |
 | `/v4/feedback` | Takes a note for the maintainers, when [feedback](#feedback-and-error-reports) is on |
-| `/v4/healthcheck` | Returns `{"status": "ok"}` |
+| `/health/live`, `/health/ready` | Health checks: the server is up, and it can reach its database (200 when up, 503 when not) |
 
 Downloads redirect to a remote when the asset was pushed to one. See [Remotes on a server](remotes.md).
 

@@ -295,6 +295,7 @@ and it builds two apps:
 | `/data_channel` | data-channel paths, at their root mount and under `/v4` | server |
 | `/seqcol`, `/mcp` | mounted sub-applications | server |
 | `/service-info` | GA4GH discovery, and the web UI's bootstrap document | both |
+| `/health/live`, `/health/ready` | health checks (the vendored `vitals`) | server |
 | `/` | the React SPA: its assets under `/_app/`, every other path falling back to `index.html` | both |
 
 Two rules keep that table honest.

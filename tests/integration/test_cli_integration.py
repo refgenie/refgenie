@@ -316,9 +316,9 @@ class TestCLIScenarios:
         assert len(result.stdout.strip()) > 0
 
         # -- Server healthcheck --
-        response = httpx2.get(f"{server['url']}/v4/healthcheck")
+        response = httpx2.get(f"{server['url']}/health/ready")
         assert response.status_code == 200
-        assert response.json()["status"] == "ok"
+        assert response.json()["status"] == "UP"
 
         # -- Genome list --
         response = httpx2.get(f"{server['url']}/v4/genomes")
@@ -377,7 +377,7 @@ class TestCLIScenarios:
         import httpx2
 
         # -- Server healthcheck --
-        response = httpx2.get(f"{refgenie_serve_subprocess['url']}/v4/healthcheck")
+        response = httpx2.get(f"{refgenie_serve_subprocess['url']}/health/ready")
         assert response.status_code == 200
 
         # -- Pull single genome --

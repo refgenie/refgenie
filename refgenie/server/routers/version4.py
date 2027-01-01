@@ -136,12 +136,6 @@ def download_asset_file(
     )
 
 
-@router.get("/healthcheck", include_in_schema=False)
-def healthcheck():
-    """Healthcheck for monitoring."""
-    return {"status": "ok"}
-
-
 @router.get("/species/summary", response_model=dict[str, SpeciesStatistics])
 def species_summary(rgc: Refgenie = Depends(get_refgenie)) -> dict[str, SpeciesStatistics]:
     """Counts of genomes, asset classes and assets per species.

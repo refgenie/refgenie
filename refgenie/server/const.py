@@ -31,6 +31,7 @@ API_PATH_PREFIXES: tuple[str, ...] = (
     "/docs",
     "/redoc",
     "/service-info",
+    "/health/",
     "/ping",
     "/_app/",
 )

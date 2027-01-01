@@ -419,6 +419,14 @@ def create_app(
         app.include_router(data_channel, prefix="/v4/data_channel", tags=["Data Channel"])
         app.include_router(data_channel, prefix="/data_channel", tags=["Data Channel"])
 
+        # /health/live and /health/ready: the vendored vitals (scripts/vendor-vitals.sh).
+        from refgenie.server.vendor.vitals.database import database_check
+        from refgenie.server.vendor.vitals.routes import Health
+
+        health = Health()
+        health.add_ready("database", database_check(rg.database_engine))
+        app.include_router(health.router())
+
     if not is_local:
         # One mount for every store; it dispatches per request.
         app.mount(SEQCOL_MOUNT_PATH, seqcol)
