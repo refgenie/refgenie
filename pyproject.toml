@@ -145,7 +145,6 @@ dev = [
     "pytest>=9.2.0",
     "pytest-mock>=3.17.0",
     "mypy>=2.4.1",
-    "ruff==0.17.8",  # CI's shared lint job installs this same version
     "sqlalchemy-data-model-visualizer>=0.1.3",
 ]
 
