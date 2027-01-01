@@ -119,10 +119,13 @@ select = [
     "F",    # Pyflakes (F401 unused imports, F841 unused variables, etc.)
     "E",    # pycodestyle errors
     "W",    # pycodestyle warnings
+    "I",    # isort
 ]
 ignore = [
     "E501",  # line too long (handled separately if needed)
     "E731",  # lambda assignment (we use these intentionally)
+    "F403",  # star imports
+    "F405",  # names from star imports
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -132,6 +135,9 @@ ignore = [
 # The built web UI (refgenie/server/webui/) is packaged into the wheel by CI;
 # see .github/workflows/build-frontend.yml.
 
+[tool.ruff.lint.isort]
+known-first-party = ["refgenie"]
+
 [dependency-groups]
 dev = [
     "ipykernel>=7.4.0",
@@ -139,7 +145,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-mock>=3.17.0",
     "mypy>=2.4.1",
-    "ruff>=0.17.4",
+    "ruff==0.17.8",  # CI's shared lint job installs this same version
     "sqlalchemy-data-model-visualizer>=0.1.3",
 ]
 

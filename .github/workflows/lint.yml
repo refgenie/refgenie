@@ -1,28 +1,8 @@
 name: Lint
 
-on:
-  workflow_dispatch:
-  push:
-    branches: [main, master, dev]
-  pull_request:
-    branches: [main, master, dev]
+on: [push, pull_request]
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-
-      - name: Install ruff
-        run: pip install ruff
-
-      - name: Run ruff
-        run: ruff check .
-
-      - name: Check formatting
-        run: ruff format --check .
+    name: Lint
+    uses: databio/actions/.github/workflows/ruff.yml@master
