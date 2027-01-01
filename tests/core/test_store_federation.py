@@ -23,7 +23,6 @@ from refgenie.managers.alias import AliasManager
 from refgenie.managers.store import LOCAL_STORE_NAME
 from refgenie.models import GenomeAlias
 from refgenie.utils.seqcol import compare_level2
-
 from tests.support.factories import (
     build_on_disk_store,
     make_engine,

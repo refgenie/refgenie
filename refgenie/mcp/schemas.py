@@ -9,8 +9,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from refgenie.mcp.paging import ResultPage
 from refgenie.db.tables import Asset, AssetClass, Recipe, Species
+from refgenie.mcp.paging import ResultPage
 from refgenie.models import GenomeListing
 
 

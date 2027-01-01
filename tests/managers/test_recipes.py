@@ -8,8 +8,8 @@ generation is tested in tests/integrations/test_snakemake.py.
 
 from pathlib import Path
 
-import yaml
 import pytest
+import yaml
 from sqlmodel import Session, select
 
 from refgenie.db.tables import AssetClass, Recipe, RecipeAssetClassesInputs

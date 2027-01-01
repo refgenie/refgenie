@@ -19,9 +19,9 @@ from refgenie.exceptions import (
     UnservedStoreError,
 )
 from refgenie.models import GenomeAlias, display_alias
+from refgenie.server import telltale_hooks
 from refgenie.server.dependencies import DbId, get_refgenie
 from refgenie.server.errors import ErrorCode
-from refgenie.server import telltale_hooks
 from refgenie.server.pagination import PageParams, PageResponse, get_page_params, respond
 from refgenie.server.routers import helpers
 from refgenie.server.schemas import (

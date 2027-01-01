@@ -18,7 +18,6 @@ from refgenie.server.errors import ErrorCode  # noqa: E402  (must follow the ext
 from refgenie.server.jobs.manager import JobManager  # noqa: E402
 from refgenie.server.jobs.schemas import JobStatus, PullJobParams  # noqa: E402
 
-
 # ===========================================================================
 # Building from a worker thread; failing fast on a bad stage request
 # ===========================================================================

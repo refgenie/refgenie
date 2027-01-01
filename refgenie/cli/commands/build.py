@@ -6,13 +6,13 @@ from pydantic import AliasChoices, BaseModel, Field
 from pydantic_settings import CliPositionalArg
 
 from refgenie.cli.commands.helpers import (
-    print_table,
     _ASSET_REGISTRY_PATHS_DESCRIPTION,
     _validate_registry_paths,
     check_push_remotes,
     data_channel_hint,
     no_data_channel_synced,
     note,
+    print_table,
 )
 from refgenie.cli.framework import CliList
 from refgenie.logger import logger

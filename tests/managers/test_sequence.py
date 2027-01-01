@@ -88,7 +88,7 @@ def test_getseq_metadata_only_routes_to_remote(tmp_path, fixtures_path):
     """
     from gtars.refget import RefgetStore
 
-    from refgenie.db.tables import Genome, Alias
+    from refgenie.db.tables import Alias, Genome
 
     genome_folder = tmp_path / "genomes"
     store_path = genome_folder / ".refget_store"

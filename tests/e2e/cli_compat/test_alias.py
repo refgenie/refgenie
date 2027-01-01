@@ -1,6 +1,6 @@
 """Tests for alias management."""
 
-from tests.e2e.cli_compat.helpers import assert_exit_ok, assert_exit_error, assert_in_output
+from tests.e2e.cli_compat.helpers import assert_exit_error, assert_exit_ok, assert_in_output
 
 
 class TestAlias:

@@ -7,7 +7,6 @@ import pytest
 from sqlmodel import Session
 
 from refgenie.db.tables import AssetGroup
-
 from tests.support.factories import build_on_disk_store, create_asset_class, server_with_stores
 from tests.support.server import make_server_client, needs_server
 

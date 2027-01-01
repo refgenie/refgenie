@@ -5,8 +5,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from refgenie.models import GenomeAlias, GenomeDigest
 from refgenie.managers.transfer.puller import PullOptions
+from refgenie.models import GenomeAlias, GenomeDigest
 from tests.support.factories import (
     GENOME,
     MOCK_MIRROR_URL,

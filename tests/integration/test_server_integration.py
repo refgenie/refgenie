@@ -18,7 +18,6 @@ import yaml
 from tests.support.factories import TESTS_DATA_DIR, register_fasta, seed_species
 from tests.support.server import make_server_client, requires_server
 
-
 # Skip all tests in this module unless RUN_INTEGRATION_TESTS=true
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_INTEGRATION_TESTS") != "true",

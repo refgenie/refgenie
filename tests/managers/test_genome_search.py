@@ -7,7 +7,6 @@ alias matching exercises the mode-selected alias manager.
 """
 
 import pytest
-
 from sqlmodel import Session
 
 from refgenie.db.queries.genome import SEARCH_FIELDS

@@ -16,8 +16,8 @@ from refgenie.exceptions import (
     MissingAliasError,
     MissingGenomeError,
 )
-from refgenie.utils.symlinks import create_alias_symlinks
 from refgenie.models import GenomeAlias, GenomeDigest
+from refgenie.utils.symlinks import create_alias_symlinks
 from tests.support.factories import GENOME, add_asset_from_files, fake_digest, make_engine
 from tests.support.remotes import MockRemoteSource
 from tests.support.snapshots import genome_digest

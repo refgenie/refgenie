@@ -465,7 +465,6 @@ def job_manager_factory():
     """
     from refgenie.server.jobs.manager import JobManager
     from refgenie.server.jobs.schemas import JobKind
-
     from tests.support.actions import FakeRefgenie, instant_runner
 
     made = []

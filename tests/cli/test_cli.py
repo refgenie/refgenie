@@ -12,17 +12,16 @@ from pydantic_settings import get_subcommand
 
 from refgenie import Refgenie
 from refgenie.cli import main as cli_main
-from refgenie.cli.main import main
 from refgenie.cli.commands.pull import MirrorModel, PullModel
-from refgenie.managers.build import BuildManager
 from refgenie.cli.errors import EXIT_INVALID_INPUT, EXIT_NOT_FOUND
+from refgenie.cli.main import main
+from refgenie.managers.build import BuildManager
 from refgenie.managers.sources.servers import ServerManager
 from refgenie.managers.transfer import TransferManager
 from refgenie.managers.transfer.puller import BulkPullResult
 from refgenie.models import GenomeAlias, GenomeDigest
 from tests.support.cli import parse, subcmd
 from tests.support.factories import fake_digest, make_engine, register_fasta
-
 
 # ---------------------------------------------------------------------------
 # Fixtures and helpers
@@ -1301,6 +1300,7 @@ def store_with_genome(tmp_path, fixtures_path):
 class TestBuildFastaCli:
     def test_writes_fasta_index_and_chrom_sizes(self, store_with_genome, tmp_path):
         from gtars.refget import RefgetStore
+
         from refgenie.cli.build_fasta import build_fasta_main
 
         store_path, digest = store_with_genome

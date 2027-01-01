@@ -11,7 +11,6 @@ They build real on-disk RefgetStores, so they are ``component`` tier.
 import pytest
 
 from refgenie.db.tables import StoreType
-
 from tests.support.factories import build_on_disk_store, fake_digest, server_with_stores
 from tests.support.server import make_server_app, needs_server
 

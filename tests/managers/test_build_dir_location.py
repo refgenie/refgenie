@@ -12,7 +12,6 @@ from refgenie.utils.paths import get_build_dir
 from tests.support.factories import ASSET, GENOME, GROUP, make_command_values
 from tests.support.snapshots import build_dir, build_flag, content_dir
 
-
 # Component tier: these exercise real genome folders, real tarballs and real
 # SQLite together, at ~0.2-0.5s apiece. Deselected from the bare `pytest`
 # inner loop; run with `pytest -m component`.

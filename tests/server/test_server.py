@@ -4,11 +4,11 @@ router and the data-channel mirror.
 
 from collections import Counter
 from unittest.mock import MagicMock
-from refgenie.exceptions import MissingGenomeError, UnservedStoreError
 
 import pytest
 import yaml
 
+from refgenie.exceptions import MissingGenomeError, UnservedStoreError
 from tests.support.factories import (
     fake_digest,
     make_engine,

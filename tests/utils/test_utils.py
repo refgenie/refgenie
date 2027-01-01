@@ -15,18 +15,17 @@ import httpx2
 import pytest
 
 from refgenie import Refgenie
-from refgenie.models import GenomeAlias
 from refgenie.const import USER_AGENT
+from refgenie.models import GenomeAlias
+from refgenie.utils.console import _DownloadColumn, _TransferSpeedColumn
+from refgenie.utils.digest import checksum
+from refgenie.utils.encryption import decrypt_credentials, encrypt_dict
+from refgenie.utils.io import coerce_cli_kwargs, read_yaml
 from refgenie.utils.tarball import (
     get_external_symlinks,
     tar,
 )
-from refgenie.utils.digest import checksum
-from refgenie.utils.encryption import decrypt_credentials, encrypt_dict
-from refgenie.utils.io import coerce_cli_kwargs, read_yaml
-from refgenie.utils.console import _DownloadColumn, _TransferSpeedColumn
 from tests.support.factories import make_engine
-
 
 # SHA-256 of the rCRSd.fa fixture, computed from its raw bytes.
 RCRSD_FA_SHA256 = "970b30744da503041786968946129347605be17513e8ac621f8a72aaae06a86d"

@@ -1,6 +1,5 @@
 from collections.abc import Iterable
 
-
 from refgenie.db.queries import configuration as queries
 from refgenie.db.tables import Configuration
 from refgenie.managers.base import ResourceManager

@@ -21,7 +21,6 @@ from refgenie.server.routers.ga4gh_drs import (  # noqa: E402  (follows the guar
 )
 from refgenie.server.schemas import AssetResponse  # noqa: E402  (follows the guard)
 
-
 # ---- Model validation tests (no database needed) ----
 
 

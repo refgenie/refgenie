@@ -44,9 +44,8 @@ class PurgeModel(BaseModel):
 
 
 def handle_init(cmd, refgenie) -> None:
-    from refgenie.const import CURRENT_CONFIG_VERSION
-
     from refgenie.cli.commands.helpers import note
+    from refgenie.const import CURRENT_CONFIG_VERSION
 
     ok = refgenie.database.init(
         genome_folder=cmd.genome_folder,

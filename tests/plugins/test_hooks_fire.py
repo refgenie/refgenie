@@ -16,11 +16,11 @@ from refgenie.exceptions import AssetExistsError
 from refgenie.models import GenomeAlias
 from refgenie.plugins import registry
 from refgenie.plugins.hooks import POST_BUILD, POST_PULL, POST_UPDATE, PRE_BUILD, PRE_PULL
-from tests.support.factories import ASSET, GENOME, GROUP, build_rcrsd, stage_copy
-from tests.support.server import requires_dash, needs_server
-from tests.support.snapshots import fasta_asset
 from tests.plugins import fake_plugin
 from tests.plugins.fake_plugin import BOOM, RECORD, on_every_hook
+from tests.support.factories import ASSET, GENOME, GROUP, build_rcrsd, stage_copy
+from tests.support.server import needs_server, requires_dash
+from tests.support.snapshots import fasta_asset
 
 pytestmark = pytest.mark.component
 

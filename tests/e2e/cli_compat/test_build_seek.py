@@ -6,7 +6,6 @@ import pytest
 
 from tests.e2e.cli_compat.helpers import assert_exit_error, assert_exit_ok
 
-
 requires_build_tools = pytest.mark.requires_build_tools
 
 

@@ -16,12 +16,12 @@ from pathlib import Path
 import pytest
 
 from refgenie.utils.seqcol import compare_level2
-from tests.support.factories import RCRSD_FASTA, TESTS_DATA_DIR, samtools_available
 from tests.integration.helpers import (
     TEST_DB_URL,
-    write_db_config,
     run_refgenie,
+    write_db_config,
 )
+from tests.support.factories import RCRSD_FASTA, TESTS_DATA_DIR, samtools_available
 
 # Skip all integration tests unless explicitly enabled
 pytestmark = pytest.mark.skipif(
@@ -134,6 +134,7 @@ class TestCLIScenarios:
 
         # -- List verification via library API --
         from sqlmodel import create_engine
+
         from refgenie import Refgenie
 
         engine = create_engine(TEST_DB_URL)
@@ -232,6 +233,7 @@ class TestCLIScenarios:
 
         # -- Verify via library API --
         from sqlmodel import create_engine
+
         from refgenie import Refgenie
 
         engine = create_engine(TEST_DB_URL)
@@ -499,6 +501,7 @@ class TestCLIScenarios:
     def test_cli_multi_genome_compare_list(self, cli_multi_genome_config):
         """Scenario 9: Multi-genome operations and comparison."""
         from sqlmodel import create_engine
+
         from refgenie import Refgenie
 
         env = cli_multi_genome_config["env"]

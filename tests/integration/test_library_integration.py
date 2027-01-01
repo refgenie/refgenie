@@ -14,12 +14,11 @@ from pathlib import Path
 
 import pytest
 
-from tests.support.factories import register_fasta
-
 from refgenie import Refgenie
 from refgenie.managers.build_inputs import resolve_default_asset
 from refgenie.models import BuildCommandValues, BuildParams, GenomeAlias
 from refgenie.utils.seqcol import compare_level2
+from tests.support.factories import register_fasta
 
 # Skip all tests unless explicitly enabled
 pytestmark = pytest.mark.skipif(
@@ -302,7 +301,7 @@ class TestTwoGenomesCompare:
     @classmethod
     def two_genome_instance(cls, fixtures_path, tmp_path_factory):
         """Build two genomes for comparison tests with isolated SQLite DB."""
-        from sqlmodel import create_engine, SQLModel
+        from sqlmodel import SQLModel, create_engine
 
         db_dir = tmp_path_factory.mktemp("two_genome_db")
         db_path = db_dir / "two_genome.db"
@@ -373,7 +372,7 @@ class TestBowtie2Operations:
     @classmethod
     def bowtie2_setup(cls, fixtures_path, tmp_path_factory):
         """Build fasta + bowtie2 once for the class with isolated SQLite DB."""
-        from sqlmodel import create_engine, SQLModel
+        from sqlmodel import SQLModel, create_engine
 
         db_dir = tmp_path_factory.mktemp("bowtie2_db")
         db_path = db_dir / "bowtie2.db"
@@ -449,7 +448,7 @@ class TestDockerColocationBuild:
     @classmethod
     def bwa_docker_setup(cls, fixtures_path, tmp_path_factory):
         """Init genome, build fasta natively, then build bwa_index with container=True."""
-        from sqlmodel import create_engine, SQLModel
+        from sqlmodel import SQLModel, create_engine
 
         db_dir = tmp_path_factory.mktemp("bwa_docker_db")
         db_path = db_dir / "bwa_docker.db"
@@ -539,7 +538,7 @@ class TestCustomSeekKeyProbeInARealContainer:
     @classmethod
     def recipe_instance(cls, fixtures_path, tmp_path_factory):
         """A Refgenie with the bowtie2_index recipe registered. Nothing built."""
-        from sqlmodel import create_engine, SQLModel
+        from sqlmodel import SQLModel, create_engine
 
         db_dir = tmp_path_factory.mktemp("seek_key_probe_db")
         engine = create_engine(f"sqlite:///{db_dir / 'probe.db'}")
@@ -651,10 +650,10 @@ class TestCatalogImportPostgres:
         """A new asset name must not take its id from a sequence behind the rows."""
         from sqlalchemy import select, text
 
-        from tests.support.factories import make_engine
-        from tests.test_publish_catalog import CATALOG_STORE, _add_group, artifact_engine
         from refgenie.db.tables import AssetName
         from refgenie.publish_catalog import export_publish_catalog, import_publish_catalog
+        from tests.support.factories import make_engine
+        from tests.test_publish_catalog import CATALOG_STORE, _add_group, artifact_engine
 
         node = Refgenie(database_engine=make_engine(), suppress_migrations=True)
         node.database.init(genome_folder=tmp_path / "node_genomes")

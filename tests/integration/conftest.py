@@ -21,10 +21,6 @@ from pathlib import Path
 
 import pytest
 
-from tests.support.factories import DEMO_FASTA, RCRSD_FASTA, TESTS_DATA_DIR, register_fasta
-from tests.support.processes import find_free_port, popen_cli, run_cli, wait_for_server
-from tests.support.server import make_server_client, requires_server
-
 from tests.integration.helpers import (
     TEST_DB_URL,
     SlowHTTPServer,
@@ -32,6 +28,9 @@ from tests.integration.helpers import (
     write_db_config,
     write_store_catalog,
 )
+from tests.support.factories import DEMO_FASTA, RCRSD_FASTA, TESTS_DATA_DIR, register_fasta
+from tests.support.processes import find_free_port, popen_cli, run_cli, wait_for_server
+from tests.support.server import make_server_client, requires_server
 
 GENOME_ALIAS = "rCRSd"
 
@@ -93,6 +92,7 @@ def cli_build_config(cli_env, tmp_path_factory):
     still exercise the CLI in their actual test assertions.
     """
     from sqlmodel import create_engine
+
     from refgenie import Refgenie
 
     genome_folder = cli_env["REFGENIE_GENOME_FOLDER"]
@@ -403,6 +403,7 @@ def cli_multi_genome_config(cli_build_config):
     Depends on cli_build_config which already built rCRSd.
     """
     from sqlmodel import create_engine
+
     from refgenie import Refgenie
 
     engine = create_engine(TEST_DB_URL)
@@ -442,6 +443,7 @@ def cli_archived_config(cli_build_config):
     Session-scoped fixture that creates archives.
     """
     from sqlmodel import create_engine
+
     from refgenie import Refgenie
 
     env = cli_build_config["env"]
@@ -464,9 +466,11 @@ def cli_archived_config(cli_build_config):
     )
 
     # Get archive info
-    from sqlmodel import Session, select
     from sqlalchemy.orm import selectinload
-    from refgenie.db.tables import StagedAsset, Asset as AssetModel, Configuration
+    from sqlmodel import Session, select
+
+    from refgenie.db.tables import Asset as AssetModel
+    from refgenie.db.tables import Configuration, StagedAsset
 
     with Session(engine) as session:
         config = session.exec(select(Configuration)).first()
@@ -510,7 +514,8 @@ def cli_multi_archived_config(cli_archived_config, cli_multi_genome_config):
     cli_multi_genome_config already built demo.
     This archives demo too.
     """
-    from sqlmodel import create_engine, Session, select
+    from sqlmodel import Session, create_engine, select
+
     from refgenie import Refgenie
     from refgenie.db.tables import StagedAsset
 
@@ -789,7 +794,7 @@ def shared_test_engine(tmp_path_factory):
     conflicting with session CLI fixtures. This means read-only library
     tests build once per session instead of once per class.
     """
-    from sqlmodel import create_engine, SQLModel
+    from sqlmodel import SQLModel, create_engine
 
     db_dir = tmp_path_factory.mktemp("shared_test_db")
     db_path = db_dir / "shared_test.db"

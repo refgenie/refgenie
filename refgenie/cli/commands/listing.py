@@ -5,7 +5,6 @@ import json
 from pydantic import AliasChoices, BaseModel, Field
 
 from refgenie.cli.commands.helpers import (
-    print_table,
     _APPEND_SERVER_DESCRIPTION,
     _GENOME_DESCRIPTION,
     _GENOME_SERVER_TRANSIENT_DESCRIPTION,
@@ -13,6 +12,7 @@ from refgenie.cli.commands.helpers import (
     genome_ref,
     locate_genome,
     note,
+    print_table,
     resolve_transient_servers,
 )
 from refgenie.cli.framework import CliList

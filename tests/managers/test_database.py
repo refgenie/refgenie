@@ -10,7 +10,6 @@ from sqlmodel import select
 from refgenie import Refgenie
 from refgenie.db.tables import Configuration
 
-
 # ---------------------------------------------------------------------------
 # rgc.database.init(): folder creation, idempotency, and empty config (unit tier)
 #

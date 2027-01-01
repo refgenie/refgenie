@@ -18,11 +18,11 @@ from sqlmodel import Session, select
 from refgenie import Refgenie
 from refgenie.db.tables import Asset, StagedAsset
 from refgenie.exceptions import ContainerEngineMissingError
+from refgenie.managers.asset.alias_tree import AliasTree
 from refgenie.managers.asset.colocation import (
     create_colocation_symlinks,
     get_colocation_metadata,
 )
-from refgenie.managers.asset.alias_tree import AliasTree
 from refgenie.managers.asset.content import AssetContentManager, place_content
 from refgenie.managers.asset.group import AssetGroupManager
 from refgenie.managers.containers import ContainerEngine

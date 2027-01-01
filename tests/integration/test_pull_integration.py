@@ -21,8 +21,8 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from tests.support.factories import RCRSD_FASTA
 from tests.integration.helpers import create_client_env, normalize_fasta, run_refgenie
+from tests.support.factories import RCRSD_FASTA
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_INTEGRATION_TESTS") != "true",

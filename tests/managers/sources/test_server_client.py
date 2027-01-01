@@ -23,7 +23,6 @@ from refgenie.managers.sources.client import AliasClient, GenomeClient, Refgenie
 from tests.support.remotes import real_client_no_init
 from tests.support.server import make_server_app, requires_server, server_with_asset
 
-
 # ===========================================================================
 # LocalMode vs ServerMode store selection
 # ===========================================================================

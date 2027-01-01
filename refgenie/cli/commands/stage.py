@@ -6,11 +6,11 @@ from pydantic import AliasChoices, BaseModel, Field
 from pydantic_settings import CliPositionalArg, CliSubCommand, get_subcommand
 
 from refgenie.cli.commands.helpers import (
-    print_table,
     _GENOME_DIGEST_DESCRIPTION,
     _validate_registry_paths,
     check_push_remotes,
     genome_digest_from,
+    print_table,
 )
 from refgenie.cli.errors import fail
 
